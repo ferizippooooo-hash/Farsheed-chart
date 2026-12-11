@@ -47,7 +47,7 @@ private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.6.0"
+private const val APP_VERSION = "0.7.0"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
@@ -215,11 +215,93 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
             }
             Text("ابزاری برای یادگیری و درک بهتر نمودارها", color = palette.muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
         }
-        NavigationBar(containerColor = palette.surface, contentColor = palette.text) {
-            NavigationBarItem(selected = true, onClick = { navigate(AppPage.HOME) }, icon = { Text("⌂", fontSize = 21.sp) }, label = { Text("خانه", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.EDUCATION) }, icon = { Text("✧", fontSize = 20.sp) }, label = { Text("آموزش", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.HISTORY) }, icon = { Text("◴", fontSize = 20.sp) }, label = { Text("تاریخچه", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.PROFILE) }, icon = { Text("◎", fontSize = 20.sp) }, label = { Text("پروفایل", fontSize = 11.sp) })
+        NavigationBar(
+            containerColor = palette.surface,
+            contentColor = palette.text,
+            tonalElevation = 0.dp
+        ) {
+            NavigationBarItem(
+                selected = true,
+                onClick = { navigate(AppPage.HOME) },
+                icon = { ChartrooNavIcon("home", palette.accent, true) },
+                label = { Text("خانه", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = palette.accent,
+                    selectedTextColor = palette.accent,
+                    indicatorColor = palette.accent.copy(alpha = .13f),
+                    unselectedIconColor = palette.muted,
+                    unselectedTextColor = palette.muted
+                )
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = { navigate(AppPage.EDUCATION) },
+                icon = { ChartrooNavIcon("education", palette.secondary, false) },
+                label = { Text("آموزش", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                colors = NavigationBarItemDefaults.colors(unselectedIconColor = palette.muted, unselectedTextColor = palette.muted)
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = { navigate(AppPage.HISTORY) },
+                icon = { ChartrooNavIcon("history", palette.tertiary, false) },
+                label = { Text("تاریخچه", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                colors = NavigationBarItemDefaults.colors(unselectedIconColor = palette.muted, unselectedTextColor = palette.muted)
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = { navigate(AppPage.PROFILE) },
+                icon = { ChartrooNavIcon("profile", palette.secondary, false) },
+                label = { Text("پروفایل", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                colors = NavigationBarItemDefaults.colors(unselectedIconColor = palette.muted, unselectedTextColor = palette.muted)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChartrooNavIcon(kind: String, tint: Color, selected: Boolean) {
+    Canvas(Modifier.size(27.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.15.dp.toPx()
+        val c = tint.copy(alpha = if (selected) 1f else .88f)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(c, androidx.compose.ui.geometry.Offset(x1 * w, y1 * h), androidx.compose.ui.geometry.Offset(x2 * w, y2 * h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        fun circle(x: Float, y: Float, r: Float) {
+            drawCircle(c, r * w, androidx.compose.ui.geometry.Offset(x * w, y * h), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        }
+        when (kind) {
+            "home" -> {
+                val roof = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.12f * w, .46f * h); lineTo(.50f * w, .13f * h); lineTo(.88f * w, .46f * h)
+                }
+                drawPath(roof, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(.22f, .43f, .22f, .86f); line(.78f, .43f, .78f, .86f); line(.22f, .86f, .78f, .86f)
+                line(.43f, .86f, .43f, .62f); line(.43f, .62f, .57f, .62f); line(.57f, .62f, .57f, .86f)
+            }
+            "education" -> {
+                val left = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.49f * w, .25f * h); cubicTo(.36f*w,.15f*h,.20f*w,.17f*h,.12f*w,.22f*h); lineTo(.12f*w,.79f*h); cubicTo(.25f*w,.72f*h,.39f*w,.75f*h,.49f*w,.84f*h); close()
+                }
+                val right = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.51f*w,.25f*h); cubicTo(.64f*w,.15f*h,.80f*w,.17f*h,.88f*w,.22f*h); lineTo(.88f*w,.79f*h); cubicTo(.75f*w,.72f*h,.61f*w,.75f*h,.51f*w,.84f*h); close()
+                }
+                drawPath(left, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(right, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(.50f,.25f,.50f,.84f)
+            }
+            "history" -> {
+                circle(.50f,.52f,.35f); line(.50f,.52f,.50f,.31f); line(.50f,.52f,.68f,.61f)
+                line(.18f,.25f,.18f,.43f); line(.18f,.25f,.36f,.25f)
+            }
+            "profile" -> {
+                circle(.50f,.31f,.16f)
+                val shoulders = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.19f*w,.86f*h); cubicTo(.20f*w,.66f*h,.34f*w,.57f*h,.50f*w,.57f*h); cubicTo(.66f*w,.57f*h,.80f*w,.66f*h,.81f*w,.86f*h)
+                }
+                drawPath(shoulders, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
         }
     }
 }

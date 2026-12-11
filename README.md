@@ -2,7 +2,7 @@
 
 Android app prototype for chart education and image review.
 
-## Version 0.6.0
+## Version 0.7.0
 - Kotlin + Jetpack Compose; minimum Android 6.0 (API 23).
 - Persian RTL interface with four dark neon themes: Neon Blue, Purple Glow, Green Matrix, Dark Gold.
 - Redesigned dashboard, neon gradient feature tiles, chart-inspired brand mark and custom launcher icon.
