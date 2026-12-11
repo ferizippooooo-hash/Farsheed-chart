@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,11 +47,11 @@ private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.5.0"
+private const val APP_VERSION = "0.6.0"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
-private enum class AppPage { HOME, ANALYSIS, EDUCATION, HISTORY, SETTINGS, CONTACT, PROFILE, ABOUT }
+private enum class AppPage { HOME, ANALYSIS, EDUCATION, INDICATORS, HISTORY, SETTINGS, CONTACT, PROFILE, ABOUT }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,10 +83,10 @@ private fun ChartrooApp() {
         background = palette.background, surface = palette.surface, surfaceVariant = palette.surface.copy(blue = (palette.surface.blue + 0.06f).coerceAtMost(1f)),
         onBackground = palette.text, onSurface = palette.text, onSurfaceVariant = palette.muted
     )
-    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_SYSTEM, 35) }
+    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_SYSTEM, 22) }
     DisposableEffect(Unit) { onDispose { toneGenerator.release() } }
     fun navigate(target: AppPage) {
-        if (soundEnabled) runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 35) }
+        if (soundEnabled) runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 65) }
         page = target
     }
 
@@ -98,6 +99,7 @@ private fun ChartrooApp() {
                 }, palette, ::navigate)
                 AppPage.ANALYSIS -> AnalysisScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.EDUCATION -> EducationScreen(palette) { navigate(AppPage.HOME) }
+                AppPage.INDICATORS -> IndicatorsScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.HISTORY -> HistoryScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.SETTINGS -> SettingsScreen(themeName, { selected ->
                     themeName = selected
@@ -141,47 +143,23 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
             verticalArrangement = Arrangement.spacedBy(17.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "CHARTROO", color = palette.text, fontSize = 25.sp,
-                        fontWeight = FontWeight.Black, letterSpacing = 1.sp,
-                        textAlign = TextAlign.End,
-                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
-                    )
-                    Text("چارت رو ببین، بازار رو بفهم!", color = palette.muted, fontSize = 12.sp)
-                }
                 Surface(
-                    modifier = Modifier.size(42.dp).clickable { onSoundChange(!soundEnabled) },
+                    modifier = Modifier.size(58.dp).clickable { navigate(AppPage.PROFILE) },
                     shape = CircleShape, color = palette.surface,
-                    border = BorderStroke(1.dp, palette.secondary.copy(alpha = .8f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (soundEnabled) "♫" else "∅", color = palette.secondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    modifier = Modifier.size(42.dp).clickable { onSoundChange(!soundEnabled) },
-                    shape = CircleShape, color = palette.surface,
-                    border = BorderStroke(1.dp, palette.secondary.copy(alpha = .8f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (soundEnabled) "♫" else "∅", color = palette.secondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    modifier = Modifier.size(46.dp).clickable { navigate(AppPage.PROFILE) },
-                    shape = CircleShape, color = palette.surface,
-                    border = BorderStroke(1.dp, palette.accent.copy(alpha = .8f))
+                    border = BorderStroke(1.5.dp, palette.accent.copy(alpha = .95f))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (profileBitmap != null) {
                             Image(profileBitmap!!.asImageBitmap(), contentDescription = "عکس پروفایل", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                         } else {
-                            Text(if (profileName.isBlank()) "◎" else profileName.trim().take(1), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text(if (profileName.isBlank()) "◎" else profileName.trim().take(1), color = palette.accent, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text("CHARTROO", color = palette.text, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, textAlign = TextAlign.End, style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr))
+                    Text(if (profileName.isBlank()) "چارت رو ببین، بازار رو بفهم!" else profileName, color = palette.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -213,14 +191,14 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
             }
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                    NeonIconTile("⌁", "بررسی نمودار", "انتخاب تصویر", palette.accent, Modifier.weight(1f)) { navigate(AppPage.ANALYSIS) }
-                    NeonIconTile("✧", "مرکز آموزش", "درس‌های بازار", palette.secondary, Modifier.weight(1f)) { navigate(AppPage.EDUCATION) }
-                    NeonIconTile("◉", "پوسته‌ها", "تغییر ظاهر", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                    NeonIconTile("chart", "بررسی نمودار", "انتخاب تصویر", palette.accent, Modifier.weight(1f)) { navigate(AppPage.ANALYSIS) }
+                    NeonIconTile("learn", "مرکز آموزش", "درس‌های بازار", palette.secondary, Modifier.weight(1f)) { navigate(AppPage.EDUCATION) }
+                    NeonIconTile("indicators", "شناخت اندیکاتورها", "ابزارهای تحلیل", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.INDICATORS) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                    NeonIconTile("◴", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
-                    NeonIconTile("◎", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
-                    NeonIconTile("⛭", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                    NeonIconTile("history", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
+                    NeonIconTile("profile", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
+                    NeonIconTile("settings", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
                 }
             }
 
@@ -269,11 +247,26 @@ private fun NeonGlyph(symbol: String, color: Color, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun NeonIconTile(symbol: String, title: String, subtitle: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(19.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, color.copy(alpha = .42f)), shadowElevation = 5.dp) {
+private fun NeonIconTile(kind: String, title: String, subtitle: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(19.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, color.copy(alpha = .55f)), shadowElevation = 6.dp) {
         Column(Modifier.padding(vertical = 13.dp, horizontal = 5.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NeonGlyph(symbol, color, Modifier.size(48.dp))
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = .48f), color.copy(alpha = .22f), color.copy(alpha = .12f)))).border(1.dp, color.copy(alpha = .72f), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(31.dp)) {
+                    val w = size.width; val h = size.height
+                    val stroke = 2.5.dp.toPx()
+                    fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, androidx.compose.ui.geometry.Offset(x1*w,y1*h), androidx.compose.ui.geometry.Offset(x2*w,y2*h), stroke, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    fun circle(x: Float, y: Float, r: Float, fill: Boolean = false) = drawCircle(color, r*w, androidx.compose.ui.geometry.Offset(x*w,y*h), style = if (fill) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                    when (kind) {
+                        "chart" -> { line(.18f,.82f,.18f,.18f); line(.18f,.82f,.84f,.82f); line(.30f,.65f,.30f,.43f); line(.48f,.58f,.48f,.25f); line(.66f,.48f,.66f,.34f); line(.30f,.54f,.30f,.64f); line(.48f,.36f,.48f,.58f); line(.66f,.39f,.66f,.48f) }
+                        "learn" -> { circle(.5f,.5f,.34f); line(.5f,.18f,.5f,.82f); line(.18f,.5f,.82f,.5f); line(.28f,.28f,.72f,.72f); line(.72f,.28f,.28f,.72f) }
+                        "indicators" -> { line(.15f,.78f,.85f,.78f); line(.22f,.72f,.22f,.25f); line(.48f,.72f,.48f,.12f); line(.74f,.72f,.74f,.38f); line(.12f,.25f,.32f,.25f); line(.38f,.12f,.58f,.12f); line(.64f,.38f,.84f,.38f) }
+                        "history" -> { circle(.5f,.5f,.36f); line(.5f,.5f,.5f,.27f); line(.5f,.5f,.69f,.59f); line(.18f,.22f,.31f,.22f) }
+                        "profile" -> { circle(.5f,.30f,.16f); line(.22f,.86f,.22f,.72f); line(.22f,.72f,.36f,.60f); line(.36f,.60f,.64f,.60f); line(.64f,.60f,.78f,.72f); line(.78f,.72f,.78f,.86f); line(.22f,.86f,.78f,.86f) }
+                        else -> { circle(.5f,.5f,.18f); circle(.5f,.5f,.39f); line(.5f,.04f,.5f,.19f); line(.5f,.81f,.5f,.96f); line(.04f,.5f,.19f,.5f); line(.81f,.5f,.96f,.5f); line(.18f,.18f,.29f,.29f); line(.71f,.71f,.82f,.82f); line(.18f,.82f,.29f,.71f); line(.71f,.29f,.82f,.18f) }
+                    }
+                }
+            }
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
         }
     }
@@ -348,6 +341,22 @@ private fun EducationScreen(palette: Palette, onBack: () -> Unit) {
         SectionCard("مسیر یادگیری", "درس‌ها به‌ترتیب از مفاهیم پایه تا ساختار بازار و مدیریت ریسک چیده شده‌اند.", palette)
         lessons.forEach { lesson -> SectionCard(lesson.first, lesson.second, palette, lesson.third) }
         Text("این نسخه چارچوب درس‌ها را دارد؛ متن‌های تکمیلی، نمودارهای آموزشی و تمرین‌های تعاملی در مرحله توسعه محتوا اضافه می‌شوند.", color = palette.muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun IndicatorsScreen(palette: Palette, onBack: () -> Unit) {
+    val items = listOf(
+        Triple("میانگین متحرک (MA)", "برای هموارسازی قیمت و مشاهده جهت کلی روند؛ مانند EMA و SMA.", palette.accent),
+        Triple("شاخص قدرت نسبی (RSI)", "اندازه‌گیری مومنتوم و بررسی نواحی اشباع خرید و فروش؛ نه سیگنال مستقل.", palette.secondary),
+        Triple("مکدی (MACD)", "بررسی رابطه میانگین‌های متحرک، مومنتوم و تغییرات احتمالی شتاب.", palette.tertiary),
+        Triple("باندهای بولینگر", "نمایش نوسان و موقعیت نسبی قیمت در باندهای آماری.", palette.accent),
+        Triple("ADX", "سنجش قدرت روند؛ به‌تنهایی جهت صعودی یا نزولی را مشخص نمی‌کند.", palette.secondary),
+        Triple("ATR", "برآورد دامنه نوسان برای شناخت شرایط پرنوسان و تنظیم فاصله‌های ریسک.", palette.tertiary)
+    )
+    PageFrame("شناخت اندیکاتورها", palette, onBack) {
+        SectionCard("اندیکاتورها ابزار کمکی‌اند", "هیچ اندیکاتوری به‌تنهایی آینده قیمت را تضمین نمی‌کند. بهتر است آن‌ها را کنار ساختار بازار، قیمت و مدیریت ریسک بررسی کنی.", palette)
+        items.forEach { SectionCard(it.first, it.second, palette, it.third) }
     }
 }
 
