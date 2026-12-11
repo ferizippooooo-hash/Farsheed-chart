@@ -254,7 +254,7 @@ private fun NeonIconTile(kind: String, title: String, subtitle: String, color: C
                 Canvas(Modifier.size(31.dp)) {
                     val w = size.width; val h = size.height
                     val stroke = 2.5.dp.toPx()
-                    fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, androidx.compose.ui.geometry.Offset(x1*w,y1*h), androidx.compose.ui.geometry.Offset(x2*w,y2*h), stroke, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, androidx.compose.ui.geometry.Offset(x1*w,y1*h), androidx.compose.ui.geometry.Offset(x2*w,y2*h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     fun circle(x: Float, y: Float, r: Float, fill: Boolean = false) = drawCircle(color, r*w, androidx.compose.ui.geometry.Offset(x*w,y*h), style = if (fill) androidx.compose.ui.graphics.drawscope.Fill else androidx.compose.ui.graphics.drawscope.Stroke(stroke))
                     when (kind) {
                         "chart" -> { line(.18f,.82f,.18f,.18f); line(.18f,.82f,.84f,.82f); line(.30f,.65f,.30f,.43f); line(.48f,.58f,.48f,.25f); line(.66f,.48f,.66f,.34f); line(.30f,.54f,.30f,.64f); line(.48f,.36f,.48f,.58f); line(.66f,.39f,.66f,.48f) }
