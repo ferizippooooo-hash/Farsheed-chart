@@ -41,13 +41,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.max
+import com.kingai.chart.engine.ChartAnalysisResult
+import com.kingai.chart.engine.ChartGuardStatus
+import com.kingai.chart.engine.ChartVisionEngine
+import com.kingai.chart.engine.PixelImage
+import com.kingai.chart.engine.TechnicalMetrics
+import com.kingai.chart.engine.TrendBias
 
 private const val PREFS = "chartroo_preferences"
 private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.7.0"
+private const val APP_VERSION = "0.8.0"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
@@ -204,13 +212,15 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
 
             Surface(Modifier.fillMaxWidth().clickable { navigate(AppPage.CONTACT) }, shape = RoundedCornerShape(18.dp), color = palette.surface, border = BorderStroke(1.dp, palette.accent.copy(alpha = .25f))) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NeonGlyph("➤", Color(0xFF35BFFF), Modifier.size(42.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ContactGlyph("mail", Color(0xFF35BFFF))
+                        ContactGlyph("telegram", Color(0xFF28A8E9))
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("همیشه در ارتباط", color = palette.text, fontWeight = FontWeight.Bold)
-                        Text("پیشنهادها و گزارش مشکلات", color = palette.muted, fontSize = 12.sp)
+                        Text("ایمیل پشتیبانی و کانال تلگرام", color = palette.muted, fontSize = 12.sp)
                     }
-                    Text("✉   ➜", color = palette.accent, fontSize = 17.sp)
                 }
             }
             Text("ابزاری برای یادگیری و درک بهتر نمودارها", color = palette.muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
@@ -322,9 +332,46 @@ private fun ChartMark(palette: Palette) {
 }
 
 @Composable
-private fun NeonGlyph(symbol: String, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = .32f), color.copy(alpha = .08f)))), contentAlignment = Alignment.Center) {
-        Text(symbol, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+private fun ContactGlyph(kind: String, color: Color) {
+    Box(
+        Modifier.size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(listOf(color.copy(alpha = .34f), color.copy(alpha = .10f))))
+            .border(1.dp, color.copy(alpha = .68f), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(25.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = 2.1.dp.toPx()
+            if (kind == "mail") {
+                drawRoundRect(
+                    color = color,
+                    topLeft = androidx.compose.ui.geometry.Offset(.10f * w, .20f * h),
+                    size = androidx.compose.ui.geometry.Size(.80f * w, .60f * h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(.10f * w, .10f * w),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+                )
+                val flap = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.14f * w, .27f * h)
+                    lineTo(.50f * w, .55f * h)
+                    lineTo(.86f * w, .27f * h)
+                }
+                drawPath(flap, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            } else {
+                val plane = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(.06f * w, .43f * h)
+                    lineTo(.93f * w, .08f * h)
+                    lineTo(.72f * w, .91f * h)
+                    lineTo(.51f * w, .61f * h)
+                    lineTo(.31f * w, .78f * h)
+                    lineTo(.36f * w, .54f * h)
+                    close()
+                }
+                drawPath(plane, color)
+                drawLine(color.copy(alpha = .78f), androidx.compose.ui.geometry.Offset(.36f * w, .54f * h), androidx.compose.ui.geometry.Offset(.70f * w, .36f * h), stroke * .72f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
     }
 }
 
@@ -382,29 +429,179 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     val context = LocalContext.current
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا پیش‌نمایش آن نمایش داده شود.") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        selectedUri = uri
-        if (uri == null) { bitmap = null; status = "تصویری انتخاب نشد." }
-        else status = "تصویر انتخاب شد؛ در این نسخه فقط پیش‌نمایش فعال است."
+    var result by remember { mutableStateOf<ChartAnalysisResult?>(null) }
+    var isAnalyzing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("یک تصویر واضح از نمودار کندلی انتخاب کن. ابتدا اعتبار تصویر بررسی می‌شود.") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            result = null
+            bitmap = null
+            status = "تصویر دریافت شد؛ در حال بررسی ساختار تصویر و کندل‌ها هستیم..."
+        }
     }
+
     LaunchedEffect(selectedUri) {
         val uri = selectedUri ?: return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        isAnalyzing = true
+        result = null
+        bitmap = null
+        try {
+            val loaded = withContext(Dispatchers.IO) { decodeImageForAnalysis(context, uri) }
+            if (loaded == null) {
+                status = "فایل تصویر خوانده نشد. یک تصویر دیگر انتخاب کن."
+            } else {
+                bitmap = loaded
+                val analysis = withContext(Dispatchers.Default) {
+                    val pixels = IntArray(loaded.width * loaded.height)
+                    loaded.getPixels(pixels, 0, loaded.width, 0, 0, loaded.width, loaded.height)
+                    ChartVisionEngine.analyze(PixelImage(loaded.width, loaded.height, pixels))
+                }
+                result = analysis
+                status = if (analysis.guard.accepted) {
+                    "بررسی تصویر انجام شد؛ جزئیات استخراج‌شده در ادامه آمده است."
+                } else {
+                    "تصویر از مرحله اعتبارسنجی عبور نکرد؛ برای جلوگیری از تحلیل اشتباه، گزارش فنی تولید نشد."
+                }
+            }
+        } catch (_: OutOfMemoryError) {
+            bitmap = null
+            result = null
+            status = "این تصویر برای حافظه دستگاه بزرگ است. تصویر را از نمودار با وضوح پایین‌تر ذخیره و دوباره انتخاب کن."
+        } catch (_: Exception) {
+            bitmap = null
+            result = null
+            status = "در پردازش تصویر خطایی رخ داد. تصویر دیگری انتخاب کن."
+        } finally {
+            isAnalyzing = false
         }
-        if (bitmap == null) status = "خواندن تصویر ممکن نشد؛ تصویر دیگری انتخاب کن."
     }
-    PageFrame("بررسی تصویر نمودار", palette, onBack) {
-        SectionCard("راهنمای انتخاب تصویر", "تصویر باید از نمودار معاملاتی باشد و کندل‌ها، نوشته‌ها و بخش‌های مهم آن تا حد امکان واضح و کامل دیده شوند.", palette)
-        Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("انتخاب تصویر از گالری") }
+
+    PageFrame("بررسی و تحلیل نمودار", palette, onBack) {
+        SectionCard(
+            "موتور CHARTROO IMAGE GUARD",
+            "اول بررسی می‌کنیم تصویر واقعاً الگوی یک نمودار کندلی قابل پشتیبانی دارد یا نه. تصاویر نامعتبر یا کم‌کیفیت وارد تحلیل نمی‌شوند.",
+            palette
+        )
+        Button(
+            onClick = { picker.launch(arrayOf("image/*")) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("انتخاب تصویر از گالری") }
+
+        if (isAnalyzing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
+            Text("در حال استخراج کندل‌ها و محاسبه شاخص‌ها...", color = palette.muted, fontSize = 12.sp)
+        }
+
         bitmap?.let {
-            Image(it.asImageBitmap(), contentDescription = "پیش‌نمایش نمودار", modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
-            Text("ابعاد تصویر: ${it.width} × ${it.height}", color = palette.muted, fontSize = 12.sp)
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = "تصویر انتخاب‌شده برای بررسی",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Fit
+            )
+            Text("ابعاد پردازش: ${it.width} × ${it.height} پیکسل", color = palette.muted, fontSize = 11.sp)
         }
-        Text(status, color = palette.muted)
-        SectionCard("وضعیت قابلیت تحلیل", "تشخیص خودکار چارت و تحلیل واقعی هنوز پیاده‌سازی نشده است. این نسخه هیچ تحلیل ساختگی یا سیگنال خرید و فروش تولید نمی‌کند.", palette, palette.secondary)
+
+        result?.let { report ->
+            GuardResultCard(report, palette)
+            report.metrics?.let { metrics ->
+                TechnicalReport(metrics, palette)
+            }
+        }
+
+        Text(status, color = palette.muted, fontSize = 12.sp)
+        SectionCard(
+            "مرزهای نسخه ۰.۸.۰",
+            "این نسخه فقط نمودارهای کندلی رایج با کندل‌های سبز/قرمز را به‌صورت تصویری بررسی می‌کند. قیمت عددی، نام دارایی و تایم‌فریم از روی محور به‌طور قطعی خوانده نمی‌شوند؛ بنابراین هیچ نقطه ورود، حدضرر، تارگت یا سیگنال قطعی ساخته نمی‌شود.",
+            palette,
+            palette.secondary
+        )
     }
+}
+
+private fun decodeImageForAnalysis(context: android.content.Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    val maxDimension = 1280
+    var sampleSize = 1
+    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDimension) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inJustDecodeBounds = false
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val largest = max(decoded.width, decoded.height)
+    if (largest <= maxDimension) return decoded
+
+    val scale = maxDimension.toFloat() / largest.toFloat()
+    val scaled = Bitmap.createScaledBitmap(
+        decoded,
+        (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1),
+        true
+    )
+    if (scaled !== decoded) decoded.recycle()
+    return scaled
+}
+
+@Composable
+private fun GuardResultCard(report: ChartAnalysisResult, palette: Palette) {
+    val guard = report.guard
+    val accepted = guard.status == ChartGuardStatus.ACCEPTED
+    val accent = if (accepted) Color(0xFF32D69A) else Color(0xFFFF7A83)
+    val heading = when (guard.status) {
+        ChartGuardStatus.ACCEPTED -> "نمودار کندلی شناسایی شد"
+        ChartGuardStatus.REJECTED_NOT_CHART -> "تصویر به‌عنوان نمودار تأیید نشد"
+        ChartGuardStatus.REJECTED_LOW_QUALITY -> "کیفیت تصویر کافی نیست"
+        ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE -> "ساختار کندل‌ها قابل تحلیل مطمئن نیست"
+    }
+    SectionCard(heading, guard.reason, palette, accent)
+    SectionCard(
+        "کیفیت استخراج تصویر",
+        "${guard.qualityScore} از ۱۰۰ (امتیاز فنیِ استخراج، نه احتمال صحت تحلیل)  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}",
+        palette,
+        accent
+    )
+}
+
+@Composable
+private fun TechnicalReport(metrics: TechnicalMetrics, palette: Palette) {
+    val biasColor = when (metrics.bias) {
+        TrendBias.BULLISH -> Color(0xFF35D99A)
+        TrendBias.BEARISH -> Color(0xFFFF6B78)
+        TrendBias.NEUTRAL -> palette.tertiary
+    }
+    val rsiText = metrics.rsi14?.let { String.format(Locale.US, "%.1f", it) } ?: "داده کافی نیست"
+    val adxText = metrics.adx14?.let {
+        val plus = metrics.plusDi14?.let { value -> String.format(Locale.US, "%.1f", value) } ?: "—"
+        val minus = metrics.minusDi14?.let { value -> String.format(Locale.US, "%.1f", value) } ?: "—"
+        "${String.format(Locale.US, "%.1f", it)}  |  +DI: $plus  |  -DI: $minus"
+    } ?: "برای محاسبه ADX کندل‌های بیشتری لازم است"
+    val atrText = metrics.relativeAtrPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "داده کافی نیست"
+
+    SectionCard("برداشت کلی موتور", metrics.explanation, palette, biasColor)
+    SectionCard("ساختار بازار", "${metrics.structureLabel}\n${metrics.structureDetail}", palette, palette.secondary)
+    SectionCard("هم‌جهتی میانگین‌ها", metrics.movingAverageLabel, palette, palette.accent)
+    SectionCard("RSI (۱۴) استخراج‌شده", "$rsiText\n${metrics.momentumLabel}", palette, palette.accent)
+    SectionCard("DMI / ADX (۱۴)", "$adxText\nADX قدرت روند را می‌سنجد؛ جهت از مقایسه +DI و -DI برداشت می‌شود.", palette, palette.secondary)
+    SectionCard("نوسان تصویری", "$atrText از ارتفاع محدوده قابل مشاهده نمودار\n${metrics.volatilityLabel}", palette, palette.tertiary)
+    SectionCard("جایگاه در دامنه اخیر", metrics.rangePositionLabel, palette, palette.secondary)
+    SectionCard("شکست، بازآزمایی و سایه‌ها", metrics.breakoutLabel, palette, palette.accent)
+    SectionCard("محدودیت‌های تحلیل", metrics.limitations.joinToString(separator = "\n• ", prefix = "• "), palette, Color(0xFFFFB45C))
+    SectionCard(
+        "تفسیر امتیاز",
+        "امتیاز همگرایی شواهد: ${metrics.biasScore} از ۱۰۰. این امتیاز احتمال برد یا احتمال درست‌بودن جهت نیست؛ فقط میزان هم‌جهتی چند ویژگی استخراج‌شده از تصویر را نشان می‌دهد.",
+        palette,
+        palette.secondary
+    )
 }
 
 @Composable
@@ -570,7 +767,7 @@ private fun AboutScreen(palette: Palette, onBack: () -> Unit) {
     PageFrame("درباره CHARTROO", palette, onBack) {
         Text("CHARTROO", color = palette.accent, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
         Text("چارت رو ببین، بازار رو بفهم!", color = palette.secondary, fontWeight = FontWeight.Bold)
-        SectionCard("درباره برنامه", "CHARTROO یک محیط آموزشی و بررسی نمودار است. امکانات فعلی برنامه روی خود دستگاه اجرا می‌شوند و برای استفاده از بخش‌های موجود به سرویس آنلاین وابسته نیستند.", palette)
+        SectionCard("درباره برنامه", "CHARTROO یک محیط آموزشی و بررسی نمودار است. تصویر انتخاب‌شده برای پردازش روی همین دستگاه استفاده می‌شود؛ نسخه فعلی به داده زنده صرافی یا سرویس آنلاین متصل نیست.", palette)
         SectionCard("اصول محصول", "• شفافیت درباره قابلیت‌های آماده و ناآماده\n• پرهیز از تحلیل ساختگی تصاویر نامربوط\n• عدم تولید سیگنال قطعی خرید و فروش\n• احترام به حریم خصوصی و انتخاب کاربر", palette, palette.secondary)
         Text("نسخه $APP_VERSION", color = palette.muted, fontSize = 12.sp)
         Text("پشتیبانی: $SUPPORT_EMAIL", color = palette.muted, fontSize = 12.sp)
