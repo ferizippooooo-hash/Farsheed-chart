@@ -2,7 +2,7 @@
 
 Android app prototype for chart education and image review.
 
-## Version 0.4.0
+## Version 0.5.0
 - Kotlin + Jetpack Compose; minimum Android 6.0 (API 23).
 - Persian RTL interface with four dark neon themes: Neon Blue, Purple Glow, Green Matrix, Dark Gold.
 - Redesigned dashboard, neon gradient feature tiles, chart-inspired brand mark and custom launcher icon.
@@ -19,3 +19,4 @@ The chart screen currently selects and previews an image only. It does not yet c
 
 ## Build
 The GitHub Actions workflow at `.github/workflows/android.yml` builds a debug APK with Java 17, Gradle 8.9 and Android SDK 35. Run it from the repository's Actions tab.
+\n\n## Version 0.5.0 updates\n- Corrected Latin brand wordmark direction in the RTL interface.\n- Added system Back handling to return from inner pages to Home.\n- Added a persistent sound-effects toggle (off by default) with a very short navigation tone.\n- Improved profile save feedback and profile-photo persistence/display.\n- Updated the launcher icon with a circular neon chart mark.\n

@@ -5,13 +5,17 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +34,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +45,8 @@ private const val PREFS = "chartroo_preferences"
 private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
-private const val APP_VERSION = "0.4.0"
+private const val KEY_SOUND_ENABLED = "sound_enabled"
+private const val APP_VERSION = "0.5.0"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
@@ -57,7 +65,11 @@ private fun ChartrooApp() {
     val prefs = remember { context.getSharedPreferences(PREFS, 0) }
     var themeName by remember { mutableStateOf(prefs.getString(KEY_THEME, "midnight") ?: "midnight") }
     var profileName by remember { mutableStateOf(prefs.getString(KEY_PROFILE_NAME, "") ?: "") }
+    var profilePhotoUri by remember { mutableStateOf(prefs.getString(KEY_PROFILE_PHOTO, null)?.let(Uri::parse)) }
+    var soundEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_SOUND_ENABLED, false)) }
     var page by remember { mutableStateOf(AppPage.HOME) }
+
+    BackHandler(enabled = page != AppPage.HOME) { page = AppPage.HOME }
 
     val palette = when (themeName) {
         "ocean" -> Palette(Color(0xFF061A17), Color(0xFF0D2B25), Color(0xFF36E58D), Color(0xFF8BFFB0), Color(0xFFE9FFF2), Color(0xFF9CC8AE), Color(0xFF22C9B5))
@@ -70,24 +82,39 @@ private fun ChartrooApp() {
         background = palette.background, surface = palette.surface, surfaceVariant = palette.surface.copy(blue = (palette.surface.blue + 0.06f).coerceAtMost(1f)),
         onBackground = palette.text, onSurface = palette.text, onSurfaceVariant = palette.muted
     )
+    val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_SYSTEM, 35) }
+    DisposableEffect(Unit) { onDispose { toneGenerator.release() } }
+    fun navigate(target: AppPage) {
+        if (soundEnabled) runCatching { toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 35) }
+        page = target
+    }
 
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             when (page) {
-                AppPage.HOME -> HomeScreen(profileName, palette, { page = it })
-                AppPage.ANALYSIS -> AnalysisScreen(palette) { page = AppPage.HOME }
-                AppPage.EDUCATION -> EducationScreen(palette) { page = AppPage.HOME }
-                AppPage.HISTORY -> HistoryScreen(palette) { page = AppPage.HOME }
+                AppPage.HOME -> HomeScreen(profileName, profilePhotoUri, soundEnabled, { enabled ->
+                    soundEnabled = enabled
+                    prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+                }, palette, ::navigate)
+                AppPage.ANALYSIS -> AnalysisScreen(palette) { navigate(AppPage.HOME) }
+                AppPage.EDUCATION -> EducationScreen(palette) { navigate(AppPage.HOME) }
+                AppPage.HISTORY -> HistoryScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.SETTINGS -> SettingsScreen(themeName, { selected ->
                     themeName = selected
                     prefs.edit().putString(KEY_THEME, selected).apply()
-                }, palette) { page = AppPage.HOME }
-                AppPage.CONTACT -> ContactScreen(palette) { page = AppPage.HOME }
-                AppPage.PROFILE -> ProfileScreen(profileName, { name ->
+                }, soundEnabled, { enabled ->
+                    soundEnabled = enabled
+                    prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+                }, palette) { navigate(AppPage.HOME) }
+                AppPage.CONTACT -> ContactScreen(palette) { navigate(AppPage.HOME) }
+                AppPage.PROFILE -> ProfileScreen(profileName, profilePhotoUri, { name ->
                     profileName = name
                     prefs.edit().putString(KEY_PROFILE_NAME, name).apply()
-                }, palette) { page = AppPage.HOME }
-                AppPage.ABOUT -> AboutScreen(palette) { page = AppPage.HOME }
+                }, { uri ->
+                    profilePhotoUri = uri
+                    prefs.edit().putString(KEY_PROFILE_PHOTO, uri?.toString()).apply()
+                }, palette) { navigate(AppPage.HOME) }
+                AppPage.ABOUT -> AboutScreen(palette) { navigate(AppPage.HOME) }
             }
         }
     }
@@ -99,7 +126,15 @@ private data class Palette(
 )
 
 @Composable
-private fun HomeScreen(profileName: String, palette: Palette, navigate: (AppPage) -> Unit) {
+private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled: Boolean, onSoundChange: (Boolean) -> Unit, palette: Palette, navigate: (AppPage) -> Unit) {
+    val context = LocalContext.current
+    var profileBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(profilePhotoUri) {
+        val uri = profilePhotoUri ?: return@LaunchedEffect
+        profileBitmap = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -107,20 +142,45 @@ private fun HomeScreen(profileName: String, palette: Palette, navigate: (AppPage
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("♛", color = palette.accent, fontSize = 25.sp)
-                        Text("CHART", color = palette.text, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                        Text("ROO", color = palette.accent, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    }
+                    Text(
+                        "CHARTROO", color = palette.text, fontSize = 25.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+                        textAlign = TextAlign.End,
+                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
+                    )
                     Text("چارت رو ببین، بازار رو بفهم!", color = palette.muted, fontSize = 12.sp)
                 }
+                Surface(
+                    modifier = Modifier.size(42.dp).clickable { onSoundChange(!soundEnabled) },
+                    shape = CircleShape, color = palette.surface,
+                    border = BorderStroke(1.dp, palette.secondary.copy(alpha = .8f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(if (soundEnabled) "♫" else "∅", color = palette.secondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    modifier = Modifier.size(42.dp).clickable { onSoundChange(!soundEnabled) },
+                    shape = CircleShape, color = palette.surface,
+                    border = BorderStroke(1.dp, palette.secondary.copy(alpha = .8f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(if (soundEnabled) "♫" else "∅", color = palette.secondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 Surface(
                     modifier = Modifier.size(46.dp).clickable { navigate(AppPage.PROFILE) },
                     shape = CircleShape, color = palette.surface,
                     border = BorderStroke(1.dp, palette.accent.copy(alpha = .8f))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(if (profileName.isBlank()) "♙" else profileName.take(1), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        if (profileBitmap != null) {
+                            Image(profileBitmap!!.asImageBitmap(), contentDescription = "عکس پروفایل", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(if (profileName.isBlank()) "◎" else profileName.trim().take(1), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -153,14 +213,14 @@ private fun HomeScreen(profileName: String, palette: Palette, navigate: (AppPage
             }
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                    NeonIconTile("▥", "بررسی نمودار", "انتخاب تصویر", palette.accent, Modifier.weight(1f)) { navigate(AppPage.ANALYSIS) }
-                    NeonIconTile("✦", "مرکز آموزش", "درس‌های بازار", palette.secondary, Modifier.weight(1f)) { navigate(AppPage.EDUCATION) }
-                    NeonIconTile("◈", "پوسته‌ها", "تغییر ظاهر", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                    NeonIconTile("⌁", "بررسی نمودار", "انتخاب تصویر", palette.accent, Modifier.weight(1f)) { navigate(AppPage.ANALYSIS) }
+                    NeonIconTile("✧", "مرکز آموزش", "درس‌های بازار", palette.secondary, Modifier.weight(1f)) { navigate(AppPage.EDUCATION) }
+                    NeonIconTile("◉", "پوسته‌ها", "تغییر ظاهر", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                    NeonIconTile("◷", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
-                    NeonIconTile("♙", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
-                    NeonIconTile("⚙", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                    NeonIconTile("◴", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
+                    NeonIconTile("◎", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
+                    NeonIconTile("⛭", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
                 }
             }
 
@@ -179,18 +239,18 @@ private fun HomeScreen(profileName: String, palette: Palette, navigate: (AppPage
         }
         NavigationBar(containerColor = palette.surface, contentColor = palette.text) {
             NavigationBarItem(selected = true, onClick = { navigate(AppPage.HOME) }, icon = { Text("⌂", fontSize = 21.sp) }, label = { Text("خانه", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.EDUCATION) }, icon = { Text("✦", fontSize = 20.sp) }, label = { Text("آموزش", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.HISTORY) }, icon = { Text("◷", fontSize = 20.sp) }, label = { Text("تاریخچه", fontSize = 11.sp) })
-            NavigationBarItem(selected = false, onClick = { navigate(AppPage.PROFILE) }, icon = { Text("♙", fontSize = 20.sp) }, label = { Text("پروفایل", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.EDUCATION) }, icon = { Text("✧", fontSize = 20.sp) }, label = { Text("آموزش", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.HISTORY) }, icon = { Text("◴", fontSize = 20.sp) }, label = { Text("تاریخچه", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.PROFILE) }, icon = { Text("◎", fontSize = 20.sp) }, label = { Text("پروفایل", fontSize = 11.sp) })
         }
     }
 }
 
 @Composable
 private fun ChartMark(palette: Palette) {
-    Box(Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)).background(Brush.radialGradient(listOf(palette.accent.copy(alpha = .25f), Color.Transparent))), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(104.dp).clip(CircleShape).background(Brush.radialGradient(listOf(palette.accent.copy(alpha = .30f), palette.secondary.copy(alpha = .10f), Color.Transparent))).border(1.5.dp, palette.accent.copy(alpha = .65f), CircleShape), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("♛", color = Color(0xFFFFD56A), fontSize = 23.sp)
+            Text("✧", color = palette.accent, fontSize = 27.sp, fontWeight = FontWeight.Black)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.width(12.dp).height(29.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF25D78B)))
                 Box(Modifier.width(12.dp).height(43.dp).clip(RoundedCornerShape(4.dp)).background(palette.accent))
@@ -292,8 +352,17 @@ private fun EducationScreen(palette: Palette, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, palette: Palette, onBack: () -> Unit) {
+private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, soundEnabled: Boolean, onSoundChange: (Boolean) -> Unit, palette: Palette, onBack: () -> Unit) {
     PageFrame("شخصی‌سازی و تنظیمات", palette, onBack) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(1.dp, palette.secondary.copy(alpha = .3f))) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("جلوه‌های صوتی", color = palette.text, fontWeight = FontWeight.Bold)
+                    Text("صدای کوتاه هنگام جابه‌جایی؛ قابل خاموش‌کردن", color = palette.muted, fontSize = 11.sp)
+                }
+                Switch(checked = soundEnabled, onCheckedChange = onSoundChange)
+            }
+        }
         Text("پوسته ظاهری", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         ThemeOption("Neon Blue", "midnight", "آبی الکتریکی با درخشش فیروزه‌ای", Color(0xFF45C8FF), selectedTheme, onThemeSelected, palette)
         ThemeOption("Green Matrix", "ocean", "سبز نئونی روی زمینه تیره", Color(0xFF36E58D), selectedTheme, onThemeSelected, palette)
@@ -319,23 +388,29 @@ private fun ThemeOption(title: String, key: String, detail: String, color: Color
 }
 
 @Composable
-private fun ProfileScreen(currentName: String, onSave: (String) -> Unit, palette: Palette, onBack: () -> Unit) {
+private fun ProfileScreen(
+    currentName: String,
+    currentPhotoUri: Uri?,
+    onSave: (String) -> Unit,
+    onPhotoSave: (Uri?) -> Unit,
+    palette: Palette,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
-    val profilePrefs = remember { context.getSharedPreferences(PREFS, 0) }
     var name by remember(currentName) { mutableStateOf(currentName) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
-    var photoUri by remember {
-        mutableStateOf(profilePrefs.getString(KEY_PROFILE_PHOTO, null)?.let { Uri.parse(it) })
-    }
-    var photoStatus by remember { mutableStateOf("عکس پروفایل از گالری انتخاب می‌شود.") }
+    var photoUri by remember(currentPhotoUri) { mutableStateOf(currentPhotoUri) }
+    var saveMessage by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            val permissionFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val persisted = runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, permissionFlags)
+                true
+            }.getOrDefault(false)
             photoUri = uri
-            profilePrefs.edit().putString(KEY_PROFILE_PHOTO, uri.toString()).apply()
-            photoStatus = "عکس پروفایل به‌روزرسانی شد."
+            onPhotoSave(uri)
+            saveMessage = if (persisted) "عکس پروفایل ذخیره شد." else "عکس انتخاب شد؛ اگر پس از بستن برنامه باقی نماند، دوباره انتخابش کن."
         }
     }
     LaunchedEffect(photoUri) {
@@ -343,24 +418,32 @@ private fun ProfileScreen(currentName: String, onSave: (String) -> Unit, palette
         photo = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
         }
-        if (photo == null) photoStatus = "تصویر ذخیره‌شده در دسترس نیست؛ عکس دیگری انتخاب کن."
+        if (photo == null) saveMessage = "خواندن عکس ممکن نشد؛ تصویر دیگری انتخاب کن."
     }
     PageFrame("پروفایل کاربری", palette, onBack) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = palette.surface) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = palette.surface, border = BorderStroke(1.dp, palette.accent.copy(alpha = .28f))) {
             Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (photo != null) {
-                    Image(photo!!.asImageBitmap(), contentDescription = "عکس پروفایل", modifier = Modifier.size(104.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    Image(photo!!.asImageBitmap(), contentDescription = "عکس پروفایل", modifier = Modifier.size(112.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 } else {
-                    Box(Modifier.size(104.dp).clip(CircleShape).background(palette.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-                        Text(if (name.isBlank()) "♙" else name.take(1), color = palette.accent, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(112.dp).clip(CircleShape).background(Brush.radialGradient(listOf(palette.accent.copy(alpha = .35f), palette.surface))), contentAlignment = Alignment.Center) {
+                        Text(if (name.isBlank()) "◎" else name.trim().take(1), color = palette.accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text(photoStatus, color = palette.muted, fontSize = 12.sp)
+                Text("تصویر و نام نمایشی پروفایل", color = palette.muted, fontSize = 12.sp)
                 OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("انتخاب عکس از گالری") }
+                if (photoUri != null) TextButton(onClick = { photoUri = null; photo = null; onPhotoSave(null); saveMessage = "عکس پروفایل حذف شد." }) { Text("حذف عکس") }
             }
         }
-        OutlinedTextField(value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
-        Button(onClick = { onSave(name.trim()) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره نام") }
+        OutlinedTextField(
+            value = name, onValueChange = { name = it; saveMessage = "" },
+            modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true
+        )
+        Button(onClick = {
+            onSave(name.trim())
+            saveMessage = "نام پروفایل ذخیره شد."
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("ذخیره تغییرات") }
+        if (saveMessage.isNotBlank()) Text(saveMessage, color = palette.tertiary, fontSize = 12.sp)
         Text("نام و عکس پروفایل روی همین دستگاه نگهداری می‌شوند.", color = palette.muted, fontSize = 12.sp)
     }
 }
