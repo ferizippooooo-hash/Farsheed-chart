@@ -1,32 +1,21 @@
+# CHARTROO
 
-# KING AI
+Android app prototype for chart education and image review.
 
-این مخزن شامل نسخه 0.2.0 اپلیکیشن اندروید KING AI است.
+## Version 0.4.0
+- Kotlin + Jetpack Compose; minimum Android 6.0 (API 23).
+- Persian RTL interface with four dark neon themes: Neon Blue, Purple Glow, Green Matrix, Dark Gold.
+- Redesigned dashboard, neon gradient feature tiles, chart-inspired brand mark and custom launcher icon.
+- Gallery image selection and preview (no camera flow).
+- Learning topics, local profile name and persistent profile-photo URI.
+- Direct email and Telegram links.
 
-## وضعیت نسخه 0.2.0
+## Capability status
+The chart screen currently selects and previews an image only. It does not yet classify chart images or perform technical analysis. No fabricated analysis or buy/sell signals are generated. A validated image-recognition and chart-analysis pipeline remains a separate development task.
 
-- رابط کاربری فارسی و راست‌چین
-- انتخاب تصویر از گالری
-- نمایش پیش‌نمایش تصویر
-- صفحات آموزش، تاریخچه، تنظیمات و درباره برنامه
-- ساخت خودکار APK آزمایشی با GitHub Actions
+## Contact
+- Email: feri.zippooooo@gmail.com
+- Telegram: https://t.me/chartroo
 
-**مهم:** این نسخه هنوز موتور تحلیل نمودار، تشخیص نوع تصویر (KING IMAGE GUARD)، کنترل کیفیت هوشمند تصویر یا تشخیص الگوها را ندارد. برنامه عمداً تحلیل جعلی تولید نمی‌کند.
-
-## ساخت APK با GitHub
-
-1. وارد زبانه **Actions** مخزن شو.
-2. گردش‌کار **Build KING AI APK** را انتخاب کن.
-3. اگر اجرا خودکار شروع نشده بود، روی **Run workflow** بزن.
-4. پس از پایان موفق، وارد همان اجرای workflow شو و از بخش **Artifacts** فایل `KING-AI-debug-apk` را دریافت کن.
-5. فایل ZIP دریافت‌شده را باز کن؛ فایل `app-debug.apk` داخل آن است.
-
-## نیازمندی‌ها
-
-- Android Gradle Plugin 8.7.3
-- Gradle 8.9
-- JDK 17
-- Android SDK 35
-- حداقل Android 6.0 (API 23)
-
-این نسخه برای آزمایش اولیه است و APK آن امضای انتشار فروشگاهی ندارد.
+## Build
+The GitHub Actions workflow at `.github/workflows/android.yml` builds a debug APK with Java 17, Gradle 8.9 and Android SDK 35. Run it from the repository's Actions tab.

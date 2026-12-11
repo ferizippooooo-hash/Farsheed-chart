@@ -9,475 +9,396 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
-private const val PREFS = "king_ai_local"
+private const val PREFS = "chartroo_preferences"
 private const val KEY_THEME = "theme"
-private const val KEY_REQUESTS = "requests"
-private const val KEY_FEEDBACK = "feedback"
+private const val KEY_PROFILE_NAME = "profile_name"
+private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
+private const val APP_VERSION = "0.4.0"
+private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
+private const val TELEGRAM_URL = "https://t.me/chartroo"
 
-private enum class AppPage {
-    HOME, ANALYSIS, EDUCATION, HISTORY, SETTINGS, CONTACT, INDICATOR, FEEDBACK, FUTURE, ABOUT
-}
-
-private data class LocalEntry(
-    val type: String,
-    val title: String,
-    val body: String,
-    val createdAt: Long
-)
+private enum class AppPage { HOME, ANALYSIS, EDUCATION, HISTORY, SETTINGS, CONTACT, PROFILE, ABOUT }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                KingAiApp()
-            }
-        }
+        setContent { CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { ChartrooApp() } }
     }
 }
 
 @Composable
-private fun KingAiApp() {
+private fun ChartrooApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, 0) }
-    var themeName by remember { mutableStateOf(prefs.getString(KEY_THEME, "gold") ?: "gold") }
+    var themeName by remember { mutableStateOf(prefs.getString(KEY_THEME, "midnight") ?: "midnight") }
+    var profileName by remember { mutableStateOf(prefs.getString(KEY_PROFILE_NAME, "") ?: "") }
     var page by remember { mutableStateOf(AppPage.HOME) }
 
-    val colors = when (themeName) {
-        "blue" -> darkColorScheme(
-            primary = Color(0xFF42C7FF), onPrimary = Color(0xFF002A40),
-            secondary = Color(0xFF66E0D0), background = Color(0xFF06152D),
-            surface = Color(0xFF0D2345), surfaceVariant = Color(0xFF17345B),
-            onBackground = Color(0xFFEAF5FF), onSurface = Color(0xFFEAF5FF),
-            onSurfaceVariant = Color(0xFFB8D0E8)
-        )
-        "light" -> lightColorScheme(
-            primary = Color(0xFFB47B22), secondary = Color(0xFF315DA8),
-            background = Color(0xFFF5F6FA), surface = Color.White,
-            surfaceVariant = Color(0xFFE9EDF5), onBackground = Color(0xFF18243C),
-            onSurface = Color(0xFF18243C), onSurfaceVariant = Color(0xFF536078)
-        )
-        else -> darkColorScheme(
-            primary = Color(0xFFE6B84F), onPrimary = Color(0xFF241700),
-            secondary = Color(0xFFC89B42), background = Color(0xFF100E0A),
-            surface = Color(0xFF1C1912), surfaceVariant = Color(0xFF30291B),
-            onBackground = Color(0xFFF7F0DF), onSurface = Color(0xFFF7F0DF),
-            onSurfaceVariant = Color(0xFFD6C7A4)
-        )
+    val palette = when (themeName) {
+        "ocean" -> Palette(Color(0xFF061A17), Color(0xFF0D2B25), Color(0xFF36E58D), Color(0xFF8BFFB0), Color(0xFFE9FFF2), Color(0xFF9CC8AE), Color(0xFF22C9B5))
+        "violet" -> Palette(Color(0xFF160B25), Color(0xFF26143D), Color(0xFFB45CFF), Color(0xFFFF55C8), Color(0xFFF9F0FF), Color(0xFFC0A8D8), Color(0xFF52DCEB))
+        "ember" -> Palette(Color(0xFF19140B), Color(0xFF302718), Color(0xFFFFC247), Color(0xFFFF8B38), Color(0xFFFFF7E8), Color(0xFFD6C39E), Color(0xFFFFDA76))
+        else -> Palette(Color(0xFF090F1B), Color(0xFF121D30), Color(0xFF45C8FF), Color(0xFF9B82FF), Color(0xFFF2F7FF), Color(0xFFAAB9CC), Color(0xFF48E0C2))
     }
+    val scheme = darkColorScheme(
+        primary = palette.accent, secondary = palette.secondary, tertiary = palette.tertiary,
+        background = palette.background, surface = palette.surface, surfaceVariant = palette.surface.copy(blue = (palette.surface.blue + 0.06f).coerceAtMost(1f)),
+        onBackground = palette.text, onSurface = palette.text, onSurfaceVariant = palette.muted
+    )
 
-    MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    MaterialTheme(colorScheme = scheme) {
+        Surface(Modifier.fillMaxSize(), color = palette.background) {
             when (page) {
-                AppPage.HOME -> HomeScreen(
-                    onNavigate = { page = it },
-                    onSettingsTheme = { page = AppPage.SETTINGS }
-                )
-                AppPage.ANALYSIS -> AnalysisScreen(onBack = { page = AppPage.HOME })
-                AppPage.EDUCATION -> EducationScreen(onBack = { page = AppPage.HOME })
-                AppPage.HISTORY -> HistoryScreen(
-                    prefs = prefs,
-                    onBack = { page = AppPage.HOME }
-                )
-                AppPage.SETTINGS -> SettingsScreen(
-                    selectedTheme = themeName,
-                    onThemeSelected = {
-                        themeName = it
-                        prefs.edit().putString(KEY_THEME, it).apply()
-                    },
-                    onBack = { page = AppPage.HOME }
-                )
-                AppPage.CONTACT -> ContactScreen(onBack = { page = AppPage.HOME })
-                AppPage.INDICATOR -> IndicatorRequestScreen(
-                    prefs = prefs,
-                    onSaved = { page = AppPage.HISTORY },
-                    onBack = { page = AppPage.HOME }
-                )
-                AppPage.FEEDBACK -> FeedbackScreen(
-                    prefs = prefs,
-                    onSaved = { page = AppPage.HISTORY },
-                    onBack = { page = AppPage.HOME }
-                )
-                AppPage.FUTURE -> FutureScreen(onBack = { page = AppPage.HOME })
-                AppPage.ABOUT -> AboutScreen(onBack = { page = AppPage.HOME })
+                AppPage.HOME -> HomeScreen(profileName, palette, { page = it })
+                AppPage.ANALYSIS -> AnalysisScreen(palette) { page = AppPage.HOME }
+                AppPage.EDUCATION -> EducationScreen(palette) { page = AppPage.HOME }
+                AppPage.HISTORY -> HistoryScreen(palette) { page = AppPage.HOME }
+                AppPage.SETTINGS -> SettingsScreen(themeName, { selected ->
+                    themeName = selected
+                    prefs.edit().putString(KEY_THEME, selected).apply()
+                }, palette) { page = AppPage.HOME }
+                AppPage.CONTACT -> ContactScreen(palette) { page = AppPage.HOME }
+                AppPage.PROFILE -> ProfileScreen(profileName, { name ->
+                    profileName = name
+                    prefs.edit().putString(KEY_PROFILE_NAME, name).apply()
+                }, palette) { page = AppPage.HOME }
+                AppPage.ABOUT -> AboutScreen(palette) { page = AppPage.HOME }
+            }
+        }
+    }
+}
+
+private data class Palette(
+    val background: Color, val surface: Color, val accent: Color, val secondary: Color,
+    val text: Color, val muted: Color, val tertiary: Color
+)
+
+@Composable
+private fun HomeScreen(profileName: String, palette: Palette, navigate: (AppPage) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(17.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("♛", color = palette.accent, fontSize = 25.sp)
+                        Text("CHART", color = palette.text, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text("ROO", color = palette.accent, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    }
+                    Text("چارت رو ببین، بازار رو بفهم!", color = palette.muted, fontSize = 12.sp)
+                }
+                Surface(
+                    modifier = Modifier.size(46.dp).clickable { navigate(AppPage.PROFILE) },
+                    shape = CircleShape, color = palette.surface,
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = .8f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(if (profileName.isBlank()) "♙" else profileName.take(1), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF101B38), palette.surface, palette.secondary.copy(alpha = .30f), palette.accent.copy(alpha = .22f))))
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (profileName.isBlank()) "قدرت تحلیل نمودار را کشف کن" else "خوش اومدی، $profileName", color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("یاد بگیر، بررسی کن و رفتار بازار را بهتر بشناس.", color = palette.muted, fontSize = 13.sp)
+                        }
+                        ChartMark(palette)
+                    }
+                    Button(
+                        onClick = { navigate(AppPage.ANALYSIS) },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04101D)),
+                        shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()
+                    ) { Text("▥   شروع بررسی نمودار", fontWeight = FontWeight.Bold) }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("دسترسی سریع", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("CHARTROO  •  $APP_VERSION", color = palette.muted, fontSize = 10.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    NeonIconTile("▥", "بررسی نمودار", "انتخاب تصویر", palette.accent, Modifier.weight(1f)) { navigate(AppPage.ANALYSIS) }
+                    NeonIconTile("✦", "مرکز آموزش", "درس‌های بازار", palette.secondary, Modifier.weight(1f)) { navigate(AppPage.EDUCATION) }
+                    NeonIconTile("◈", "پوسته‌ها", "تغییر ظاهر", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    NeonIconTile("◷", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
+                    NeonIconTile("♙", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
+                    NeonIconTile("⚙", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
+                }
+            }
+
+            Surface(Modifier.fillMaxWidth().clickable { navigate(AppPage.CONTACT) }, shape = RoundedCornerShape(18.dp), color = palette.surface, border = BorderStroke(1.dp, palette.accent.copy(alpha = .25f))) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NeonGlyph("➤", Color(0xFF35BFFF), Modifier.size(42.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("همیشه در ارتباط", color = palette.text, fontWeight = FontWeight.Bold)
+                        Text("پیشنهادها و گزارش مشکلات", color = palette.muted, fontSize = 12.sp)
+                    }
+                    Text("✉   ➜", color = palette.accent, fontSize = 17.sp)
+                }
+            }
+            Text("ابزاری برای یادگیری و درک بهتر نمودارها", color = palette.muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+        }
+        NavigationBar(containerColor = palette.surface, contentColor = palette.text) {
+            NavigationBarItem(selected = true, onClick = { navigate(AppPage.HOME) }, icon = { Text("⌂", fontSize = 21.sp) }, label = { Text("خانه", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.EDUCATION) }, icon = { Text("✦", fontSize = 20.sp) }, label = { Text("آموزش", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.HISTORY) }, icon = { Text("◷", fontSize = 20.sp) }, label = { Text("تاریخچه", fontSize = 11.sp) })
+            NavigationBarItem(selected = false, onClick = { navigate(AppPage.PROFILE) }, icon = { Text("♙", fontSize = 20.sp) }, label = { Text("پروفایل", fontSize = 11.sp) })
+        }
+    }
+}
+
+@Composable
+private fun ChartMark(palette: Palette) {
+    Box(Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)).background(Brush.radialGradient(listOf(palette.accent.copy(alpha = .25f), Color.Transparent))), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("♛", color = Color(0xFFFFD56A), fontSize = 23.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.width(12.dp).height(29.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF25D78B)))
+                Box(Modifier.width(12.dp).height(43.dp).clip(RoundedCornerShape(4.dp)).background(palette.accent))
+                Box(Modifier.width(12.dp).height(35.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFF596D)))
+                Box(Modifier.width(12.dp).height(52.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF25D78B)))
             }
         }
     }
 }
 
 @Composable
-private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun NeonGlyph(symbol: String, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = .32f), color.copy(alpha = .08f)))), contentAlignment = Alignment.Center) {
+        Text(symbol, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun NeonIconTile(symbol: String, title: String, subtitle: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(19.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, color.copy(alpha = .42f)), shadowElevation = 5.dp) {
+        Column(Modifier.padding(vertical = 13.dp, horizontal = 5.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NeonGlyph(symbol, color, Modifier.size(48.dp))
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun PageFrame(title: String, palette: Palette, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("بازگشت") }
             Spacer(Modifier.width(8.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(title, color = palette.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content
-        )
+        HorizontalDivider(color = palette.accent.copy(alpha = .25f))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
 @Composable
-private fun HomeScreen(onNavigate: (AppPage) -> Unit, onSettingsTheme: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("♛  KING AI", fontSize = 29.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                Text("دستیار هوشمند تحلیل و آموزش بازار", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            TextButton(onClick = onSettingsTheme) { Text("تنظیمات") }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("به KING AI خوش آمدید", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Text("محیطی برای یادگیری، بررسی نمودار و توسعه ابزارهای تحلیلی؛ با تمرکز بر حریم خصوصی و پردازش محلی.", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Text("بخش‌های اصلی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            MenuTile("تحلیل نمودار", "انتخاب تصویر و مشاهده وضعیت ابزار تحلیل", "▥") { onNavigate(AppPage.ANALYSIS) }
-            MenuTile("آموزش ترید", "مفاهیم بازار و تحلیل تکنیکال", "▤") { onNavigate(AppPage.EDUCATION) }
-            MenuTile("درخواست اندیکاتور اختصاصی", "ثبت مشخصات ابزار موردنظر", "⚙") { onNavigate(AppPage.INDICATOR) }
-            MenuTile("پیشنهاد و گزارش مشکل", "ارسال نظر یا ثبت خطای برنامه", "✉") { onNavigate(AppPage.FEEDBACK) }
-            MenuTile("تاریخچه درخواست‌ها", "مشاهده موارد ذخیره‌شده روی گوشی", "◷") { onNavigate(AppPage.HISTORY) }
-            Text("سایر بخش‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            MenuTile("ارتباط با سازنده", "ایمیل، تلگرام و تماس تلفنی", "☏") { onNavigate(AppPage.CONTACT) }
-            MenuTile("قابلیت‌های آینده", "امکانات برنامه‌ریزی‌شده", "✦") { onNavigate(AppPage.FUTURE) }
-            MenuTile("تنظیمات", "پوسته و اطلاعات برنامه", "⚙") { onNavigate(AppPage.SETTINGS) }
-            MenuTile("درباره KING AI", "معرفی و اصول حریم خصوصی", "ⓘ") { onNavigate(AppPage.ABOUT) }
-            Text("نسخه آزمایشی 0.2.0 · پردازش محلی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp))
-        }
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-            NavigationBarItem(selected = true, onClick = { onNavigate(AppPage.HOME) }, icon = { Text("⌂") }, label = { Text("خانه") })
-            NavigationBarItem(selected = false, onClick = { onNavigate(AppPage.EDUCATION) }, icon = { Text("▤") }, label = { Text("آموزش") })
-            NavigationBarItem(selected = false, onClick = { onNavigate(AppPage.HISTORY) }, icon = { Text("◷") }, label = { Text("تاریخچه") })
-            NavigationBarItem(selected = false, onClick = { onNavigate(AppPage.ABOUT) }, icon = { Text("ⓘ") }, label = { Text("درباره") })
+private fun SectionCard(title: String, detail: String, palette: Palette, accent: Color = palette.accent) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = palette.surface, border = BorderStroke(1.dp, accent.copy(alpha = .25f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(detail, color = palette.muted, fontSize = 14.sp)
         }
     }
 }
 
 @Composable
-private fun MenuTile(title: String, subtitle: String, symbol: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(symbol, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(42.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text("‹", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun AnalysisScreen(onBack: () -> Unit) {
+private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     val context = LocalContext.current
-    var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var status by remember { mutableStateOf("برای نتیجه بهتر، تصویر واضح و کامل از نمودار انتخاب کنید.") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا پیش‌نمایش آن نمایش داده شود.") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         selectedUri = uri
-        if (uri == null) {
-            status = "تصویری انتخاب نشد."
-            selectedBitmap = null
-        } else {
-            status = "تصویر دریافت شد؛ تشخیص چارت و تحلیل هوشمند هنوز در دست توسعه است."
-        }
+        if (uri == null) { bitmap = null; status = "تصویری انتخاب نشد." }
+        else status = "تصویر انتخاب شد؛ در این نسخه فقط پیش‌نمایش فعال است."
     }
-    PageFrame("مرکز تحلیل نمودار", onBack) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("راهنمای ارسال تصویر", fontWeight = FontWeight.Bold)
-                Text("برای نتیجه بهتر، عکس واضح و باکیفیت ارسال کنید. نوشته‌ها، اعداد، کندل‌ها و اندیکاتورها تا حد امکان خوانا باشند. از تصاویر تار، بریده یا دارای انعکاس نور خودداری کنید.", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("انتخاب تصویر از گالری") }
-        selectedBitmap?.let { bitmap ->
-            Image(bitmap.asImageBitmap(), contentDescription = "پیش‌نمایش تصویر", modifier = Modifier.fillMaxWidth().height(260.dp), contentScale = ContentScale.Fit)
-            Text("ابعاد تصویر: ${bitmap.width} × ${bitmap.height}")
-        }
-        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("توجه: این نسخه فقط انتخاب و پیش‌نمایش تصویر را انجام می‌دهد. هنوز اعتبارسنجی چارت و تحلیل واقعی فعال نیست.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-    }
-    // Decode selected image asynchronously whenever the URI changes.
     LaunchedEffect(selectedUri) {
         val uri = selectedUri ?: return@LaunchedEffect
-        selectedBitmap = withContext(Dispatchers.IO) {
+        bitmap = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
         }
-        if (selectedBitmap == null) status = "خواندن تصویر ممکن نشد؛ تصویر دیگری انتخاب کنید."
+        if (bitmap == null) status = "خواندن تصویر ممکن نشد؛ تصویر دیگری انتخاب کن."
+    }
+    PageFrame("بررسی تصویر نمودار", palette, onBack) {
+        SectionCard("راهنمای انتخاب تصویر", "تصویر باید از نمودار معاملاتی باشد و کندل‌ها، نوشته‌ها و بخش‌های مهم آن تا حد امکان واضح و کامل دیده شوند.", palette)
+        Button(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("انتخاب تصویر از گالری") }
+        bitmap?.let {
+            Image(it.asImageBitmap(), contentDescription = "پیش‌نمایش نمودار", modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
+            Text("ابعاد تصویر: ${it.width} × ${it.height}", color = palette.muted, fontSize = 12.sp)
+        }
+        Text(status, color = palette.muted)
+        SectionCard("وضعیت قابلیت تحلیل", "تشخیص خودکار چارت و تحلیل واقعی هنوز پیاده‌سازی نشده است. این نسخه هیچ تحلیل ساختگی یا سیگنال خرید و فروش تولید نمی‌کند.", palette, palette.secondary)
     }
 }
 
 @Composable
-private fun EducationScreen(onBack: () -> Unit) {
-    val topics = listOf(
-        "مبانی بازار" to "آشنایی با بازارهای مالی، جفت‌ارزها، تایم‌فریم و انواع نمودار.",
-        "کندل‌شناسی" to "ساختار بدنه و سایه کندل‌ها و مفهوم فشار خریداران و فروشندگان.",
-        "ساختار بازار" to "روند صعودی و نزولی، سقف و کف‌های ساختاری، BOS و CHoCH.",
-        "حمایت و مقاومت" to "مناطق واکنش قیمت و تفاوت سطح دقیق با ناحیه قیمتی.",
-        "الگوهای نموداری" to "رنج، مثلث، کانال، پرچم و الگوهای ادامه‌دهنده یا بازگشتی.",
-        "اندیکاتورها" to "آشنایی با میانگین‌های متحرک، RSI، MACD، حجم و محدودیت‌های آن‌ها.",
-        "مدیریت ریسک" to "مفاهیم ریسک، اندازه موقعیت و اهمیت برنامه‌ریزی پیش از معامله."
+private fun EducationScreen(palette: Palette, onBack: () -> Unit) {
+    val lessons = listOf(
+        Triple("۱. مبانی نمودار", "تفاوت نمودار خطی، میله‌ای و کندلی؛ تایم‌فریم و مفهوم قیمت باز، بسته، سقف و کف.", palette.accent),
+        Triple("۲. کندل‌شناسی", "بدنه و سایه کندل، نسبت قدرت خریدار و فروشنده و محدودیت برداشت از یک کندل منفرد.", palette.secondary),
+        Triple("۳. ساختار بازار", "روند صعودی و نزولی، سقف و کف‌های بالاتر یا پایین‌تر، شکست ساختار و تغییر رفتار.", palette.tertiary),
+        Triple("۴. حمایت و مقاومت", "سطوح و نواحی واکنش، اعتبار برخوردها و تفاوت شکست واقعی با عبور موقت قیمت.", palette.accent),
+        Triple("۵. شکست و پولبک", "شرایط شکست معتبر، بازآزمایی سطح، شکست کاذب و اهمیت بسته‌شدن کندل.", palette.secondary),
+        Triple("۶. حجم و مومنتوم", "بررسی مشارکت بازار، شتاب حرکت و اینکه حجم یا اندیکاتور به‌تنهایی تضمین‌کننده نیست.", palette.tertiary),
+        Triple("۷. اندیکاتورها", "میانگین‌های متحرک، RSI، MACD و کاربرد آن‌ها به‌عنوان ابزار کمکی، نه پیش‌بینی قطعی.", palette.accent),
+        Triple("۸. مدیریت ریسک", "ریسک هر موقعیت، نسبت سود به زیان، اندازه موقعیت و اهمیت حفظ سرمایه.", palette.secondary)
     )
-    PageFrame("مرکز آموزش", onBack) {
-        Text("محتوای آموزشی به‌صورت محلی در برنامه قرار می‌گیرد و برای مطالعه به اینترنت نیاز ندارد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        topics.forEach { (title, description) ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(5.dp))
-                    Text(description)
-                    Text("محتوای تکمیلی در نسخه آموزشی بعدی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+    PageFrame("آموزش بازار", palette, onBack) {
+        SectionCard("مسیر یادگیری", "درس‌ها به‌ترتیب از مفاهیم پایه تا ساختار بازار و مدیریت ریسک چیده شده‌اند.", palette)
+        lessons.forEach { lesson -> SectionCard(lesson.first, lesson.second, palette, lesson.third) }
+        Text("این نسخه چارچوب درس‌ها را دارد؛ متن‌های تکمیلی، نمودارهای آموزشی و تمرین‌های تعاملی در مرحله توسعه محتوا اضافه می‌شوند.", color = palette.muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, onBack: () -> Unit) {
-    PageFrame("تنظیمات برنامه", onBack) {
-        Text("پوسته ظاهری", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        ThemeChoice("مشکی و طلایی", "gold", selectedTheme, onThemeSelected, "پس‌زمینه تیره با جزئیات طلایی")
-        ThemeChoice("سرمه‌ای و آبی", "blue", selectedTheme, onThemeSelected, "ظاهر تکنولوژیک با رنگ‌های آبی")
-        ThemeChoice("سفید و نقره‌ای", "light", selectedTheme, onThemeSelected, "ظاهر روشن و ساده")
-        HorizontalDivider()
-        Text("حریم خصوصی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("در نسخه فعلی، تنظیمات و درخواست‌ها روی همین دستگاه ذخیره می‌شوند. برنامه برای قابلیت‌های اصلی خود به حساب کاربری یا سرور اختصاصی متکی نیست.")
-        Text("اطلاعات نسخه: 0.2.0", style = MaterialTheme.typography.bodySmall)
+private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, palette: Palette, onBack: () -> Unit) {
+    PageFrame("شخصی‌سازی و تنظیمات", palette, onBack) {
+        Text("پوسته ظاهری", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        ThemeOption("Neon Blue", "midnight", "آبی الکتریکی با درخشش فیروزه‌ای", Color(0xFF45C8FF), selectedTheme, onThemeSelected, palette)
+        ThemeOption("Green Matrix", "ocean", "سبز نئونی روی زمینه تیره", Color(0xFF36E58D), selectedTheme, onThemeSelected, palette)
+        ThemeOption("Purple Glow", "violet", "بنفش و سرخابی درخشان", Color(0xFFB45CFF), selectedTheme, onThemeSelected, palette)
+        ThemeOption("Dark Gold", "ember", "طلایی گرم روی ذغالی عمیق", Color(0xFFFFC247), selectedTheme, onThemeSelected, palette)
+        SectionCard("نسخه برنامه", "CHARTROO $APP_VERSION", palette, palette.secondary)
     }
 }
 
 @Composable
-private fun ThemeChoice(title: String, key: String, selected: String, onSelect: (String) -> Unit, detail: String) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onSelect(key) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+private fun ThemeOption(title: String, key: String, detail: String, color: Color, selected: String, onSelect: (String) -> Unit, palette: Palette) {
+    Surface(Modifier.fillMaxWidth().clickable { onSelect(key) }, shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(if (selected == key) 2.dp else 1.dp, color.copy(alpha = if (selected == key) 1f else .35f))) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(color, palette.secondary))))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = palette.text, fontWeight = FontWeight.Bold)
+                Text(detail, color = palette.muted, fontSize = 12.sp)
+            }
             RadioButton(selected == key, onClick = { onSelect(key) })
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
 }
 
 @Composable
-private fun ContactScreen(onBack: () -> Unit) {
+private fun ProfileScreen(currentName: String, onSave: (String) -> Unit, palette: Palette, onBack: () -> Unit) {
     val context = LocalContext.current
-    PageFrame("ارتباط با سازنده", onBack) {
-        Text("راه‌های ارتباطی در این صفحه نمایش داده می‌شوند. اطلاعات واقعی سازنده پس از دریافت از مدیر برنامه اضافه خواهد شد.")
-        ContactAction("ارسال ایمیل", "نشانی ایمیل هنوز تنظیم نشده است.") { }
-        ContactAction("ارتباط در تلگرام", "شناسه تلگرام هنوز تنظیم نشده است.") { }
-        ContactAction("تماس تلفنی", "شماره تماس هنوز تنظیم نشده است.") { }
-        Text("هیچ پیام یا اطلاعاتی به‌صورت خودکار ارسال نمی‌شود. ارتباط فقط با اقدام مستقیم کاربر انجام خواهد شد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val profilePrefs = remember { context.getSharedPreferences(PREFS, 0) }
+    var name by remember(currentName) { mutableStateOf(currentName) }
+    var photo by remember { mutableStateOf<Bitmap?>(null) }
+    var photoUri by remember {
+        mutableStateOf(profilePrefs.getString(KEY_PROFILE_PHOTO, null)?.let { Uri.parse(it) })
     }
-}
-
-@Composable
-private fun ContactAction(title: String, detail: String, onClick: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onClick, enabled = false) { Text("پس از ثبت اطلاعات فعال می‌شود") }
+    var photoStatus by remember { mutableStateOf("عکس پروفایل از گالری انتخاب می‌شود.") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            photoUri = uri
+            profilePrefs.edit().putString(KEY_PROFILE_PHOTO, uri.toString()).apply()
+            photoStatus = "عکس پروفایل به‌روزرسانی شد."
         }
     }
-}
-
-@Composable
-private fun IndicatorRequestScreen(prefs: android.content.SharedPreferences, onSaved: () -> Unit, onBack: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var purpose by remember { mutableStateOf("") }
-    var features by remember { mutableStateOf("") }
-    var timeframe by remember { mutableStateOf("همه تایم‌فریم‌ها") }
-    var message by remember { mutableStateOf("") }
-    PageFrame("درخواست اندیکاتور اختصاصی", onBack) {
-        Text("مشخصات ابزار موردنظر را ثبت کنید. درخواست فقط روی گوشی ذخیره می‌شود و خودکار برای سازنده ارسال نخواهد شد.")
-        OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام پیشنهادی اندیکاتور") }, singleLine = true)
-        OutlinedTextField(purpose, { purpose = it }, modifier = Modifier.fillMaxWidth(), label = { Text("هدف و کاربرد اندیکاتور") }, minLines = 3)
-        OutlinedTextField(features, { features = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ویژگی‌ها و منطق موردنظر") }, minLines = 4)
-        Text("تایم‌فریم موردنظر", fontWeight = FontWeight.Bold)
-        listOf("همه تایم‌فریم‌ها", "1 دقیقه", "3 و 5 دقیقه", "15 دقیقه", "1 ساعت و بالاتر").forEach { option ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(timeframe == option, onClick = { timeframe = option })
-                Text(option)
-            }
+    LaunchedEffect(photoUri) {
+        val uri = photoUri ?: return@LaunchedEffect
+        photo = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
-        Button(onClick = {
-            if (name.isBlank() || purpose.isBlank()) {
-                message = "لطفاً نام و هدف اندیکاتور را وارد کنید."
-            } else {
-                saveEntry(prefs, KEY_REQUESTS, LocalEntry("درخواست اندیکاتور", name, "هدف: $purpose\nویژگی‌ها: $features\nتایم‌فریم: $timeframe", System.currentTimeMillis()))
-                message = "درخواست روی دستگاه ذخیره شد."
-                onSaved()
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره درخواست") }
+        if (photo == null) photoStatus = "تصویر ذخیره‌شده در دسترس نیست؛ عکس دیگری انتخاب کن."
     }
-}
-
-@Composable
-private fun FeedbackScreen(prefs: android.content.SharedPreferences, onSaved: () -> Unit, onBack: () -> Unit) {
-    var category by remember { mutableStateOf("پیشنهاد قابلیت") }
-    var subject by remember { mutableStateOf("") }
-    var details by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    PageFrame("پیشنهاد و گزارش مشکل", onBack) {
-        Text("نظر یا گزارش شما به‌صورت محلی ذخیره می‌شود تا بعداً بتوانید آن را بررسی یا با سازنده به اشتراک بگذارید.")
-        listOf("پیشنهاد قابلیت", "گزارش خطا", "انتقاد و بهبود", "سایر موارد").forEach { option ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(category == option, onClick = { category = option })
-                Text(option)
-            }
-        }
-        OutlinedTextField(subject, { subject = it }, modifier = Modifier.fillMaxWidth(), label = { Text("موضوع") }, singleLine = true)
-        OutlinedTextField(details, { details = it }, modifier = Modifier.fillMaxWidth(), label = { Text("توضیحات") }, minLines = 5)
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
-        Button(onClick = {
-            if (subject.isBlank() || details.isBlank()) message = "لطفاً موضوع و توضیحات را وارد کنید."
-            else {
-                saveEntry(prefs, KEY_FEEDBACK, LocalEntry(category, subject, details, System.currentTimeMillis()))
-                message = "مورد شما روی دستگاه ذخیره شد."
-                onSaved()
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره") }
-    }
-}
-
-@Composable
-private fun HistoryScreen(prefs: android.content.SharedPreferences, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val entries = remember { loadEntries(prefs, KEY_REQUESTS) + loadEntries(prefs, KEY_FEEDBACK) }.sortedByDescending { it.createdAt }
-    PageFrame("تاریخچه محلی", onBack) {
-        if (entries.isNotEmpty()) {
-            OutlinedButton(
-                onClick = {
-                    val report = entries.joinToString("\n\n--------------------\n\n") {
-                        "${it.type}: ${it.title}\n${it.body}"
-                    }
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "KING AI - درخواست‌ها و پیشنهادها")
-                        putExtra(Intent.EXTRA_TEXT, report)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری تاریخچه"))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("اشتراک‌گذاری تاریخچه") }
-        }
-        if (entries.isEmpty()) {
-            Text("هنوز درخواستی ثبت نشده است.")
-        } else {
-            entries.forEach { entry ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(entry.type, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                        Text(entry.title, fontWeight = FontWeight.Bold)
-                        Text(entry.body)
-                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.createdAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PageFrame("پروفایل کاربری", palette, onBack) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = palette.surface) {
+            Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (photo != null) {
+                    Image(photo!!.asImageBitmap(), contentDescription = "عکس پروفایل", modifier = Modifier.size(104.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.size(104.dp).clip(CircleShape).background(palette.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                        Text(if (name.isBlank()) "♙" else name.take(1), color = palette.accent, fontSize = 38.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                Text(photoStatus, color = palette.muted, fontSize = 12.sp)
+                OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("انتخاب عکس از گالری") }
             }
         }
-        Text("تاریخچه فعلاً فقط روی همین دستگاه نگهداری می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value = name, onValueChange = { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام نمایشی") }, singleLine = true)
+        Button(onClick = { onSave(name.trim()) }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره نام") }
+        Text("نام و عکس پروفایل روی همین دستگاه نگهداری می‌شوند.", color = palette.muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun FutureScreen(onBack: () -> Unit) {
-    PageFrame("قابلیت‌های آینده", onBack) {
-        FutureItem("KING IMAGE GUARD", "تشخیص نمودار واقعی و رد تصاویر نامربوط", "در برنامه‌ریزی")
-        FutureItem("KING IMAGE UNDERSTANDING", "درک جهت، نوشته‌ها، کندل‌ها و اجزای نمودار", "در برنامه‌ریزی")
-        FutureItem("تشخیص اندیکاتورها", "شناسایی ابزارهای قابل مشاهده روی نمودار", "در برنامه‌ریزی")
-        FutureItem("موتور تحلیل آفلاین", "تحلیل ساختار بازار و رفتار قیمت روی گوشی", "در برنامه‌ریزی")
-        FutureItem("دوربین و پردازش تصویر", "دریافت عکس مستقیم و ارزیابی کیفیت", "در برنامه‌ریزی")
-        Text("این موارد هنوز پیاده‌سازی نشده‌اند و در این نسخه صرفاً نقشه توسعه را نشان می‌دهند.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+private fun ContactScreen(palette: Palette, onBack: () -> Unit) {
+    val context = LocalContext.current
+    PageFrame("ارتباط با CHARTROO", palette, onBack) {
+        SectionCard("ارتباط مستقیم با سازنده", "برای پیشنهاد، گزارش مشکل، درخواست قابلیت یا هر موضوع دیگری از راه‌های زیر استفاده کن.", palette)
+        Button(onClick = {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")).apply {
+                putExtra(Intent.EXTRA_SUBJECT, "پیام درباره CHARTROO")
+            }
+            runCatching { context.startActivity(intent) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("ارسال ایمیل به $SUPPORT_EMAIL") }
+        OutlinedButton(onClick = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM_URL))
+            runCatching { context.startActivity(intent) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("ارتباط در تلگرام: @chartroo") }
+        Text("با انتخاب هر گزینه، برنامه مربوطه روی گوشی باز می‌شود. هیچ پیامی بدون اقدام مستقیم تو ارسال نخواهد شد.", color = palette.muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun FutureItem(title: String, detail: String, status: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(15.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(detail, style = MaterialTheme.typography.bodyMedium)
-            Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-        }
+private fun HistoryScreen(palette: Palette, onBack: () -> Unit) {
+    PageFrame("تاریخچه", palette, onBack) {
+        SectionCard("هنوز موردی ثبت نشده", "پس از فعال شدن قابلیت‌های تحلیل و ذخیره گزارش، سوابق قابل مشاهده در این قسمت نمایش داده می‌شوند.", palette)
     }
 }
 
 @Composable
-private fun AboutScreen(onBack: () -> Unit) {
-    PageFrame("درباره KING AI", onBack) {
-        Text("KING AI یک دستیار آموزشی و تحلیل نمودار در حال توسعه است.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("هدف پروژه، ارائه ابزارهای آموزشی و تحلیل توضیحی نمودار با تأکید بر شفافیت، حریم خصوصی و اجرای محلی است.")
-        Text("اصول برنامه", fontWeight = FontWeight.Bold)
-        Text("• عدم نمایش تحلیل ساختگی\n• اعلام محدودیت در تصاویر نامشخص\n• عدم ارسال خودکار تصویر یا اطلاعات\n• اجرای قابلیت‌های اصلی به‌صورت آفلاین\n• تفکیک امکانات آماده از قابلیت‌های در دست توسعه")
-        Text("نسخه: 0.2.0")
-    }
-}
-
-private fun saveEntry(prefs: android.content.SharedPreferences, key: String, entry: LocalEntry) {
-    val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrElse { JSONArray() }
-    array.put(JSONObject().put("type", entry.type).put("title", entry.title).put("body", entry.body).put("createdAt", entry.createdAt))
-    prefs.edit().putString(key, array.toString()).apply()
-}
-
-private fun loadEntries(prefs: android.content.SharedPreferences, key: String): List<LocalEntry> {
-    val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrElse { JSONArray() }
-    return (0 until array.length()).mapNotNull { index ->
-        runCatching {
-            val item = array.getJSONObject(index)
-            LocalEntry(item.optString("type"), item.optString("title"), item.optString("body"), item.optLong("createdAt"))
-        }.getOrNull()
+private fun AboutScreen(palette: Palette, onBack: () -> Unit) {
+    PageFrame("درباره CHARTROO", palette, onBack) {
+        Text("CHARTROO", color = palette.accent, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+        Text("چارت رو ببین، بازار رو بفهم!", color = palette.secondary, fontWeight = FontWeight.Bold)
+        SectionCard("درباره برنامه", "CHARTROO یک محیط آموزشی و بررسی نمودار است. امکانات فعلی برنامه روی خود دستگاه اجرا می‌شوند و برای استفاده از بخش‌های موجود به سرویس آنلاین وابسته نیستند.", palette)
+        SectionCard("اصول محصول", "• شفافیت درباره قابلیت‌های آماده و ناآماده\n• پرهیز از تحلیل ساختگی تصاویر نامربوط\n• عدم تولید سیگنال قطعی خرید و فروش\n• احترام به حریم خصوصی و انتخاب کاربر", palette, palette.secondary)
+        Text("نسخه $APP_VERSION", color = palette.muted, fontSize = 12.sp)
+        Text("پشتیبانی: $SUPPORT_EMAIL", color = palette.muted, fontSize = 12.sp)
     }
 }
