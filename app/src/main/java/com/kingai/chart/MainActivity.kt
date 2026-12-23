@@ -427,6 +427,8 @@ private fun SectionCard(title: String, detail: String, palette: Palette, accent:
 @Composable
 private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     val context = LocalContext.current
+    val hardwareSnapshot = remember(context) { AndroidHardwareProfileProvider.read(context) }
+    val runtimeBudget = remember(hardwareSnapshot) { AdaptiveRuntimeEngine.select(hardwareSnapshot) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<ChartAnalysisResult?>(null) }
@@ -448,7 +450,9 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
         result = null
         bitmap = null
         try {
-            val loaded = withContext(Dispatchers.IO) { decodeImageForAnalysis(context, uri) }
+            val loaded = withContext(Dispatchers.IO) {
+                decodeImageForAnalysis(context, uri, runtimeBudget.maxImageDimension)
+            }
             if (loaded == null) {
                 status = "فایل تصویر خوانده نشد. یک تصویر دیگر انتخاب کن."
             } else {
@@ -460,7 +464,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
                 }
                 result = analysis
                 status = if (analysis.guard.accepted) {
-                    "بررسی تصویر انجام شد؛ جزئیات استخراج‌شده در ادامه آمده است."
+                    "بررسی تصویر در حالت ${runtimeTierLabel(runtimeBudget.tier)} انجام شد؛ جزئیات استخراج‌شده در ادامه آمده است."
                 } else {
                     "تصویر از مرحله اعتبارسنجی عبور نکرد؛ برای جلوگیری از تحلیل اشتباه، گزارش فنی تولید نشد."
                 }
@@ -479,6 +483,12 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     }
 
     PageFrame("بررسی و تحلیل نمودار", palette, onBack) {
+        SectionCard(
+            "تنظیم هوشمند توان پردازش",
+            "${runtimeTierLabel(runtimeBudget.tier)} — ${runtimeBudget.reason} حداکثر ضلع تصویر: ${runtimeBudget.maxImageDimension} پیکسل.",
+            palette,
+            palette.tertiary
+        )
         SectionCard(
             "موتور CHARTROO IMAGE GUARD",
             "اول بررسی می‌کنیم تصویر واقعاً الگوی یک نمودار کندلی قابل پشتیبانی دارد یا نه. تصاویر نامعتبر یا کم‌کیفیت وارد تحلیل نمی‌شوند.",
@@ -522,14 +532,24 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     }
 }
 
-private fun decodeImageForAnalysis(context: android.content.Context, uri: Uri): Bitmap? {
+private fun runtimeTierLabel(tier: com.kingai.chart.engine.ComputeTier): String = when (tier) {
+    com.kingai.chart.engine.ComputeTier.LITE -> "حالت سبک"
+    com.kingai.chart.engine.ComputeTier.BALANCED -> "حالت متعادل"
+    com.kingai.chart.engine.ComputeTier.HIGH -> "حالت پیشرفته"
+}
+
+private fun decodeImageForAnalysis(
+    context: android.content.Context,
+    uri: Uri,
+    maxDimension: Int
+): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-    val maxDimension = 1280
+    val safeMaxDimension = maxDimension.coerceIn(640, 1920)
     var sampleSize = 1
-    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDimension) {
+    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > safeMaxDimension) {
         sampleSize *= 2
     }
     val options = BitmapFactory.Options().apply {
@@ -539,9 +559,9 @@ private fun decodeImageForAnalysis(context: android.content.Context, uri: Uri): 
     }
     val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
     val largest = max(decoded.width, decoded.height)
-    if (largest <= maxDimension) return decoded
+    if (largest <= safeMaxDimension) return decoded
 
-    val scale = maxDimension.toFloat() / largest.toFloat()
+    val scale = safeMaxDimension.toFloat() / largest.toFloat()
     val scaled = Bitmap.createScaledBitmap(
         decoded,
         (decoded.width * scale).toInt().coerceAtLeast(1),
