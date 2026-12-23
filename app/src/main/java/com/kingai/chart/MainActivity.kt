@@ -43,6 +43,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.max
+import com.kingai.chart.engine.AdaptiveRuntimeEngine
+import com.kingai.chart.engine.AndroidHardwareProfileProvider
+import com.kingai.chart.engine.RuntimeBudget
+import com.kingai.chart.engine.ComputeTier
 import com.kingai.chart.engine.ChartAnalysisResult
 import com.kingai.chart.engine.ChartGuardStatus
 import com.kingai.chart.engine.ChartVisionEngine
