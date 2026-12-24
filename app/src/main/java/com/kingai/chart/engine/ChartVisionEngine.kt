@@ -233,6 +233,10 @@ object ChartVisionEngine {
             candles.size >= 35 -> 0.42
             candles.size >= 20 -> 0.38
             candles.size >= 12 -> 0.34
+            // A compact chart can still be valid when the repeated candle geometry
+            // is clear; do not make candle count alone the reason for rejection.
+            candles.size >= 8 && meanDetectionConfidence >= 0.70 &&
+                gapCv <= 0.45 && widthCv <= 0.45 -> 0.34
             else -> 0.27
         }
         score += if (bullish >= 2 && bearish >= 2) 0.16 else 0.09
