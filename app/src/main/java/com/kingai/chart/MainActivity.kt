@@ -60,7 +60,7 @@ private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.8.0"
+private const val APP_VERSION = "0.8.1"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
