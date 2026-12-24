@@ -80,6 +80,31 @@ class CandleVisionEngineTest {
     }
 
     @Test
+    fun classifiesLongUpperAndLowerWicksWithoutLosingMediumBodyClass() {
+        val image = chartImage(
+            count = 6,
+            colorFor = { 0xFF35B8A8.toInt() },
+            bodyHeightFor = { 20 },
+            bodyOffsetFor = { index -> if (index % 2 == 0) 25 else 2 }
+        )
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(6, result.candles.size)
+        val upperWickCandles = result.candles.filter {
+            it.wickProfile == CandleVisionEngine.WickProfile.LONG_UPPER
+        }
+        val lowerWickCandles = result.candles.filter {
+            it.wickProfile == CandleVisionEngine.WickProfile.LONG_LOWER
+        }
+        assertTrue("Long upper wicks must be represented", upperWickCandles.isNotEmpty())
+        assertTrue("Long lower wicks must be represented", lowerWickCandles.isNotEmpty())
+        assertTrue((upperWickCandles + lowerWickCandles).all {
+            it.bodyClass == CandleVisionEngine.BodyClass.MEDIUM
+        })
+        assertTrue(result.candles.all { it.bodyToRangeRatio > 0.0 })
+    }
+
+    @Test
     fun geometryCountDoesNotDependOnBullishOrBearishClassification() {
         val bullish = chartImage(20, { 0xFF31B8A8.toInt() }, { 3 })
         val blueCast = chartImage(20, { 0xFF4A9FEA.toInt() }, { 3 })
