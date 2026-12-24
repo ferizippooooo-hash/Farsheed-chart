@@ -101,7 +101,16 @@ object PriceAxisOcrEngine {
 
     /** Parses common chart-axis formats such as 95,234.5, 1.08450, 1.234,56 and 95.3K. */
     fun parsePrice(raw: String): Double? {
-        val text = raw.trim().uppercase()
+        val text = raw.trim().map { char ->
+            when (char) {
+                '۰' -> '0'; '۱' -> '1'; '۲' -> '2'; '۳' -> '3'; '۴' -> '4'
+                '۵' -> '5'; '۶' -> '6'; '۷' -> '7'; '۸' -> '8'; '۹' -> '9'
+                '٠' -> '0'; '١' -> '1'; '٢' -> '2'; '٣' -> '3'; '٤' -> '4'
+                '٥' -> '5'; '٦' -> '6'; '٧' -> '7'; '٨' -> '8'; '٩' -> '9'
+                '٫' -> '.'; '٬' -> ','; '−', '–' -> '-'
+                else -> char
+            }
+        }.joinToString("").uppercase()
         if (text.isEmpty()) return null
         val suffix = text.lastOrNull()?.takeIf { it in "KMBT" }
         var numeric = text.filter { it.isDigit() || it == '.' || it == ',' || it == '-' || it == '+' }

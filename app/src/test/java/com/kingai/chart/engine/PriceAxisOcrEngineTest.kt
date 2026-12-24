@@ -22,6 +22,13 @@ class PriceAxisOcrEngineTest {
     }
 
     @Test
+    fun normalizesPersianArabicDigitsAndUnicodeMinus() {
+        assertEquals(95234.5, PriceAxisOcrEngine.parsePrice("۹۵٬۲۳۴٫۵")!!, 0.001)
+        assertEquals(95234.5, PriceAxisOcrEngine.parsePrice("٩٥٬٢٣٤٫٥")!!, 0.001)
+        assertEquals(-12.5, PriceAxisOcrEngine.parsePrice("−12.5")!!, 0.001)
+    }
+
+    @Test
     fun ignoresTextWithoutNumericPrice() {
         assertNull(PriceAxisOcrEngine.parsePrice("BTCUSD"))
         assertNull(PriceAxisOcrEngine.parsePrice("Price"))
