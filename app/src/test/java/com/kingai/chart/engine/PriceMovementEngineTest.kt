@@ -196,9 +196,16 @@ class PriceMovementEngineTest {
 
     @Test
     fun usesSharedCandleClosesAndWickExtremesForCandlestickImages() {
-        val result = PriceMovementEngine.analyze(syntheticCandlestickImage())
+        val image = syntheticCandlestickImage()
+        val detected = CandleVisionEngine.analyze(image)
+        val expectedPathCandles = detected.candles.count {
+            !it.geometryAmbiguous && (it.closeY != null || it.isDoji)
+        }
+        assertTrue(detected.candles.any { it.isDoji })
 
-        assertEquals(36, result.path.size)
+        val result = PriceMovementEngine.analyze(image)
+
+        assertEquals(expectedPathCandles, result.path.size)
         assertTrue(result.path.all { it.confidence > 0.0 })
         assertTrue(result.swings.size >= 3)
         assertTrue(result.accepted)
@@ -212,10 +219,18 @@ class PriceMovementEngineTest {
             val phase = i % 10
             val highY = 100 + minOf(phase, 10 - phase) * 5
             val lowY = 180 + (5 - kotlin.math.abs(phase - 5)) * 5
-            val bodyTop = highY + 25
-            val bodyBottom = lowY - 25
             val center = 18 + i * 12
             val color = if (i % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt()
+            val bodyTop: Int
+            val bodyBottom: Int
+            if (i % 9 == 0) {
+                val bodyCenter = (highY + lowY) / 2
+                bodyTop = bodyCenter
+                bodyBottom = bodyCenter + 1
+            } else {
+                bodyTop = highY + 25
+                bodyBottom = lowY - 25
+            }
             for (y in highY..lowY) pixels[y * width + center] = color
             for (x in center - 2..center + 2) {
                 for (y in bodyTop..bodyBottom) pixels[y * width + x] = color

@@ -124,8 +124,7 @@ object PriceMovementEngine {
     private fun candlesToPath(detection: CandleVisionEngine.Result): PricePathVisionEngine.Result? {
         if (!detection.accepted || detection.candles.size < 12) return null
         val candles = detection.candles.filter {
-            !it.geometryAmbiguous && it.bodyTopY != null && it.bodyBottomY != null &&
-                it.openY != null && it.closeY != null
+            !it.geometryAmbiguous && it.bodyTopY != null && it.bodyBottomY != null
         }
         if (candles.size < 12 || candles.map { it.confidence }.average() < 0.52) return null
 
@@ -183,13 +182,19 @@ object PriceMovementEngine {
             ) selected += candidate
         }
         val pivots = selected.sortedBy { it.x }
-        val points = candles.map { candle ->
-            val closeY = candle.closeY!!.toDouble()
-            val pointConfidence = if (candle.direction == CandleDirection.NEUTRAL) {
-                candle.confidence * 0.40
-            } else candle.confidence
-            PricePathVisionEngine.Point(candle.centerX, closeY, pointConfidence)
+        val points = candles.mapNotNull { candle ->
+            val closeY = candle.closeY?.toDouble()
+                ?: if (candle.isDoji) {
+                    (candle.bodyTopY!!.toDouble() + candle.bodyBottomY!!.toDouble()) / 2.0
+                } else null
+            closeY?.let {
+                val pointConfidence = if (candle.direction == CandleDirection.NEUTRAL) {
+                    candle.confidence * if (candle.isDoji) 0.60 else 0.40
+                } else candle.confidence
+                PricePathVisionEngine.Point(candle.centerX, it, pointConfidence)
+            }
         }
+        if (points.size < 12) return null
         val coverage = points.size.toDouble() / plotWidth
         return PricePathVisionEngine.Result(
             points = points,
