@@ -147,7 +147,7 @@ object PriceMovementEngine {
         val zoomMessage =
             "کندل‌های نمودار به‌دلیل فشردگی زیاد یا وضوح ناکافی، در تمام محدوده به‌طور مطمئن قابل تشخیص نیستند. لطفاً کمی روی نمودار زوم کنید تا کندل‌ها واضح‌تر شوند و دوباره تصویر بگیرید."
 
-        if (!detection.accepted || candles.size < 12) return zoomMessage
+        if (!detection.accepted || candles.size < 8) return zoomMessage
 
         // A small number of locally ambiguous candles should not invalidate an
         // otherwise readable chart. Their absence from the price path is tolerated
@@ -202,11 +202,11 @@ object PriceMovementEngine {
      * visible path. Non-candlestick images continue through the geometric path route.
      */
     private fun candlesToPath(detection: CandleVisionEngine.Result): PricePathVisionEngine.Result? {
-        if (!detection.accepted || detection.candles.size < 12) return null
+        if (!detection.accepted || detection.candles.size < 8) return null
         val candles = detection.candles.filter {
             !it.geometryAmbiguous && it.bodyTopY != null && it.bodyBottomY != null
         }
-        if (candles.size < 12 || candles.map { it.confidence }.average() < 0.52) return null
+        if (candles.size < 8 || candles.map { it.confidence }.average() < 0.52) return null
 
         val plotHeight = (detection.plotBottom - detection.plotTop).coerceAtLeast(1)
         val plotWidth = (detection.plotRight - detection.plotLeft).coerceAtLeast(1)
@@ -274,7 +274,7 @@ object PriceMovementEngine {
                 PricePathVisionEngine.Point(candle.centerX, it, pointConfidence)
             }
         }
-        if (points.size < 12) return null
+        if (points.size < 8) return null
         val coverage = points.size.toDouble() / plotWidth
         return PricePathVisionEngine.Result(
             points = points,
@@ -284,12 +284,12 @@ object PriceMovementEngine {
             plotTop = detection.plotTop,
             plotBottom = detection.plotBottom,
             coverage = coverage.coerceIn(0.0, 1.0),
-            accepted = points.size >= 12 && pivots.size >= 2
+            accepted = points.size >= 8 && pivots.size >= 2
         ).takeIf { it.accepted }
     }
 
     fun analyze(path: PricePathVisionEngine.Result): Result {
-        if (!path.accepted || path.points.size < 12 || path.pivots.size < 2 ||
+        if (!path.accepted || path.points.size < 8 || path.pivots.size < 2 ||
             path.plotRight <= path.plotLeft || path.plotBottom <= path.plotTop
         ) return emptyResult(path.points, "مسیر قیمت با اطمینان کافی استخراج نشده است.")
 
