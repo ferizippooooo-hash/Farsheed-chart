@@ -36,6 +36,7 @@ class WeakBodyStressTest {
         var dojiClassificationMisses = 0
         var geometryAmbiguousTotal = 0
         var bodyHeightMismatches = 0
+        val categoryStats = linkedMapOf<String, IntArray>()
 
         themes.forEachIndexed { themeIndex, theme ->
             val expected = mutableListOf<ExpectedCandle>()
@@ -46,16 +47,19 @@ class WeakBodyStressTest {
 
             val unmatched = result.candles.toMutableList()
             expected.forEach { target ->
+                val category = categoryStats.getOrPut(target.category) { IntArray(4) }
                 val candidate = unmatched.minByOrNull { kotlin.math.abs(it.centerX - target.centerX) }
                 if (candidate != null && kotlin.math.abs(candidate.centerX - target.centerX) <= 3) {
                     unmatched.remove(candidate)
                     matchedTotal++
-                    if (!candidate.isWeakBody) weakClassificationMisses++
-                    if (target.bodyHeight <= 6 && !candidate.isDoji) dojiClassificationMisses++
+                    category[0]++
+                    if (!candidate.isWeakBody) { weakClassificationMisses++; category[2]++ }
+                    if (target.bodyHeight <= 6 && !candidate.isDoji) { dojiClassificationMisses++; category[3]++ }
                     if (candidate.geometryAmbiguous) geometryAmbiguousTotal++
                     if (candidate.bodyHeightPx != target.bodyHeight) bodyHeightMismatches++
                 } else {
                     missingTotal++
+                    category[1]++
                 }
             }
             extraTotal += unmatched.size
