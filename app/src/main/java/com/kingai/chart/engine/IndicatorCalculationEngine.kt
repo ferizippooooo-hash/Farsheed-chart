@@ -53,11 +53,11 @@ object MovingAverageCalculator {
 
     private fun ema(values: List<Double>, length: Int): List<Double?> {
         val result = MutableList<Double?>(values.size) { null }
-        if (values.size < length) return result
+        if (values.isEmpty()) return result
         val alpha = 2.0 / (length + 1.0)
-        var current = values.take(length).average()
-        result[length - 1] = current
-        for (index in length until values.size) {
+        var current = values.first()
+        result[0] = current
+        for (index in 1 until values.size) {
             current = alpha * values[index] + (1.0 - alpha) * current
             result[index] = current
         }
@@ -67,22 +67,12 @@ object MovingAverageCalculator {
     private fun emaNullable(values: List<Double?>, length: Int): List<Double?> {
         val result = MutableList<Double?>(values.size) { null }
         val alpha = 2.0 / (length + 1.0)
-        var validCount = 0
-        var seedSum = 0.0
         var current: Double? = null
         values.forEachIndexed { index, value ->
             if (value != null) {
-                if (current == null) {
-                    validCount++
-                    seedSum += value
-                    if (validCount == length) {
-                        current = seedSum / length
-                        result[index] = current
-                    }
-                } else {
-                    current = alpha * value + (1.0 - alpha) * current!!
-                    result[index] = current
-                }
+                current = if (current == null) value
+                else alpha * value + (1.0 - alpha) * current!!
+                result[index] = current
             }
         }
         return result
@@ -162,7 +152,7 @@ object DemaAtrCalculator {
                     it.high > it.low
             }
             .reversed()
-        val baseWarmup = max(2 * demaLength - 1, atrLength)
+        val baseWarmup = max(demaLength, atrLength)
         val minimumRequired = baseWarmup * warmupMultiplier
         if (validSuffix.size < minimumRequired) {
             return Result(
@@ -234,22 +224,12 @@ object DemaAtrCalculator {
     private fun emaNullable(values: List<Double?>, length: Int): List<Double?> {
         val result = MutableList<Double?>(values.size) { null }
         val alpha = 2.0 / (length + 1.0)
-        var validCount = 0
-        var seedSum = 0.0
         var current: Double? = null
         values.forEachIndexed { index, value ->
             if (value != null) {
-                if (current == null) {
-                    validCount++
-                    seedSum += value
-                    if (validCount == length) {
-                        current = seedSum / length
-                        result[index] = current
-                    }
-                } else {
-                    current = alpha * value + (1.0 - alpha) * current!!
-                    result[index] = current
-                }
+                current = if (current == null) value
+                else alpha * value + (1.0 - alpha) * current!!
+                result[index] = current
             }
         }
         return result

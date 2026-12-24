@@ -13,10 +13,11 @@ class IndicatorCalculationEngineTest {
             3
         )
 
-        assertNull(result[1])
-        assertEquals(2.0, result[2]!!, 0.001)
-        assertEquals(3.0, result[3]!!, 0.001)
-        assertEquals(4.0, result[4]!!, 0.001)
+        assertEquals(1.0, result[0]!!, 0.001)
+        assertEquals(1.5, result[1]!!, 0.001)
+        assertEquals(2.25, result[2]!!, 0.001)
+        assertEquals(3.125, result[3]!!, 0.001)
+        assertEquals(4.0625, result[4]!!, 0.001)
     }
 
     @Test
