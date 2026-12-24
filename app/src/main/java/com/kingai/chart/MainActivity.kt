@@ -732,6 +732,17 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                     Canvas(Modifier.fillMaxSize()) {
                         val sx = size.width / image.width.toFloat()
                         val sy = size.height / image.height.toFloat()
+
+                        // Show the recovered price trace itself, not only the simplified swing connectors.
+                        report.path.zipWithNext().forEach { (first, second) ->
+                            drawLine(
+                                color = palette.secondary.copy(alpha = 0.72f),
+                                start = androidx.compose.ui.geometry.Offset(first.x * sx, first.y.toFloat() * sy),
+                                end = androidx.compose.ui.geometry.Offset(second.x * sx, second.y.toFloat() * sy),
+                                strokeWidth = 1.35.dp.toPx()
+                            )
+                        }
+
                         report.lines.forEach { line ->
                             val tint = if (line.direction == PriceMovementEngine.Direction.UP) Color(0xFF25E0A0) else Color(0xFFFF657A)
                             drawLine(
@@ -781,6 +792,23 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             }
             SectionCard("وضعیت ساختار", structureLabel, palette, palette.secondary)
             SectionCard("رفتار موج‌ها", behaviorLabel + "\n" + report.behavior.explanation, palette, palette.tertiary)
+
+            val recentLegs = report.legs.takeLast(4)
+            val legSummary = recentLegs.joinToString("\n") { leg ->
+                val direction = if (leg.direction == PriceMovementEngine.Direction.UP) "صعودی" else "نزولی"
+                val role = if (leg.role == PriceMovementEngine.LegRole.ADVANCE) "پیشرو" else "اصلاحی"
+                val retracement = leg.retracementRatio?.let {
+                    " | عمق اصلاح: ${String.format(Locale.US, "%.2f", it)} برابر موج پیشین"
+                }.orEmpty()
+                "$direction $role | دامنه تصویری: ${String.format(Locale.US, "%.1f", leg.amplitudePx)} | سرعت نسبی: ${String.format(Locale.US, "%.2f", leg.speedPxPerBar)}$retracement"
+            }
+            SectionCard(
+                "مقایسه موج‌های اخیر",
+                legSummary.ifBlank { "برای مقایسه موج‌ها داده کافی نیست." } +
+                    "\nاعداد دامنه و سرعت از مختصات تصویر به دست آمده‌اند و قیمت واقعی یا تعداد کندل نیستند.",
+                palette,
+                palette.accent
+            )
             SectionCard(
                 "نقاط چرخش",
                 report.markers.joinToString("   ") { it.label }.ifBlank { "نقطه معتبر کافی شناسایی نشد." },
@@ -801,7 +829,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             }
             SectionCard(
                 "کیفیت و محدودیت",
-                "پوشش مسیر: ${(report.path.size.toDouble() / image.width * 100.0).coerceIn(0.0, 100.0).toInt()}٪ از عرض تصویر به‌صورت نقطه نمونه‌برداری شده. این نسخه تحلیل هندسی پیکسل‌هاست؛ BOS/CHoCH فعلاً تأیید بسته‌شدن بدنه کندل نیست و ممکن است خطوط، نوشته‌ها یا اندیکاتورها بر استخراج اثر بگذارند. نتیجه ناکافی عمداً به‌عنوان تحلیل معتبر نمایش داده نمی‌شود.",
+                "نقاط مسیر استخراج‌شده: ${report.path.size} | موج‌های تفکیک‌شده: ${report.legs.size}. این نسخه تحلیل هندسی پیکسل‌هاست؛ BOS/CHoCH فقط عبور مسیر تصویری از سطح ساختاری را نشان می‌دهد و تأیید بسته‌شدن بدنه کندل نیست. از این تصویر به‌تنهایی نمی‌توان حجم، جریان سفارش یا جذب سفارش را اثبات کرد. خطوط، نوشته‌ها و اندیکاتورها هم ممکن است بر استخراج اثر بگذارند؛ در صورت ناکافی‌بودن شواهد، نتیجه معتبر اعلام نمی‌شود.",
                 palette,
                 Color(0xFFFFB45C)
             )
