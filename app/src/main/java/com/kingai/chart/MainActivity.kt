@@ -53,6 +53,7 @@ import com.kingai.chart.engine.ChartVisionEngine
 import com.kingai.chart.engine.PixelImage
 import com.kingai.chart.engine.TechnicalMetrics
 import com.kingai.chart.engine.TrendBias
+import com.kingai.chart.engine.PriceMovementEngine
 
 private const val PREFS = "chartroo_preferences"
 private const val KEY_THEME = "theme"
@@ -63,7 +64,7 @@ private const val APP_VERSION = "0.8.0"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
-private enum class AppPage { HOME, ANALYSIS, EDUCATION, INDICATORS, HISTORY, SETTINGS, CONTACT, PROFILE, ABOUT }
+private enum class AppPage { HOME, ANALYSIS, MARKET_STRUCTURE, EDUCATION, INDICATORS, HISTORY, SETTINGS, CONTACT, PROFILE, ABOUT }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +111,7 @@ private fun ChartrooApp() {
                     prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
                 }, palette, ::navigate)
                 AppPage.ANALYSIS -> AnalysisScreen(palette) { navigate(AppPage.HOME) }
+                AppPage.MARKET_STRUCTURE -> MarketStructureScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.EDUCATION -> EducationScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.INDICATORS -> IndicatorsScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.HISTORY -> HistoryScreen(palette) { navigate(AppPage.HOME) }
@@ -119,7 +121,8 @@ private fun ChartrooApp() {
                 }, soundEnabled, { enabled ->
                     soundEnabled = enabled
                     prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
-                }, palette) { navigate(AppPage.HOME) }
+                }, palette, { navigate(AppPage.HISTORY) }) { navigate(AppPage.HOME) }
+                AppPage.HISTORY -> HistoryScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.CONTACT -> ContactScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.PROFILE -> ProfileScreen(profileName, profilePhotoUri, { name ->
                     profileName = name
@@ -208,7 +211,7 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
                     NeonIconTile("indicators", "شناخت اندیکاتورها", "ابزارهای تحلیل", Color(0xFFFFA83D), Modifier.weight(1f)) { navigate(AppPage.INDICATORS) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                    NeonIconTile("history", "تاریخچه", "فعالیت‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.HISTORY) }
+                    NeonIconTile("structure", "ساختار بازار", "ساختار و موج‌ها", Color(0xFF27D99A), Modifier.weight(1f)) { navigate(AppPage.MARKET_STRUCTURE) }
                     NeonIconTile("profile", "پروفایل", "حساب کاربری", Color(0xFF4D9DFF), Modifier.weight(1f)) { navigate(AppPage.PROFILE) }
                     NeonIconTile("settings", "تنظیمات", "شخصی‌سازی", Color(0xFF9C7BFF), Modifier.weight(1f)) { navigate(AppPage.SETTINGS) }
                 }
@@ -256,9 +259,9 @@ private fun HomeScreen(profileName: String, profilePhotoUri: Uri?, soundEnabled:
             )
             NavigationBarItem(
                 selected = false,
-                onClick = { navigate(AppPage.HISTORY) },
-                icon = { ChartrooNavIcon("history", palette.tertiary, false) },
-                label = { Text("تاریخچه", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                onClick = { navigate(AppPage.MARKET_STRUCTURE) },
+                icon = { ChartrooNavIcon("structure", palette.tertiary, false) },
+                label = { Text("ساختار بازار", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
                 colors = NavigationBarItemDefaults.colors(unselectedIconColor = palette.muted, unselectedTextColor = palette.muted)
             )
             NavigationBarItem(
@@ -308,6 +311,11 @@ private fun ChartrooNavIcon(kind: String, tint: Color, selected: Boolean) {
             "history" -> {
                 circle(.50f,.52f,.35f); line(.50f,.52f,.50f,.31f); line(.50f,.52f,.68f,.61f)
                 line(.18f,.25f,.18f,.43f); line(.18f,.25f,.36f,.25f)
+            }
+            "structure" -> {
+                line(.12f,.82f,.88f,.82f); line(.12f,.18f,.12f,.82f)
+                line(.18f,.68f,.34f,.48f); line(.34f,.48f,.49f,.59f); line(.49f,.59f,.67f,.28f); line(.67f,.28f,.84f,.39f)
+                circle(.34f,.48f,.045f); circle(.67f,.28f,.045f)
             }
             "profile" -> {
                 circle(.50f,.31f,.16f)
@@ -628,6 +636,182 @@ private fun TechnicalReport(metrics: TechnicalMetrics, palette: Palette) {
     )
 }
 
+
+@Composable
+private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val hardware = remember(context) { AndroidHardwareProfileProvider.read(context) }
+    val budget = remember(hardware) { AdaptiveRuntimeEngine.select(hardware) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
+    var isAnalyzing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("یک تصویر از نمودار انتخاب کن؛ نوع کندل یا رنگ نمودار شرط این بخش نیست.") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            bitmap = null
+            analysis = null
+            status = "تصویر دریافت شد؛ در حال استخراج مسیر قیمت..."
+        }
+    }
+
+    LaunchedEffect(selectedUri) {
+        val uri = selectedUri ?: return@LaunchedEffect
+        isAnalyzing = true
+        bitmap = null
+        analysis = null
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                decodeImageForAnalysis(context, uri, budget.maxImageDimension)
+            }
+            if (loaded == null) {
+                status = "خواندن تصویر ممکن نشد؛ تصویر دیگری انتخاب کن."
+            } else {
+                val pixels = withContext(Dispatchers.Default) {
+                    IntArray(loaded.width * loaded.height).also {
+                        loaded.getPixels(it, 0, loaded.width, 0, 0, loaded.width, loaded.height)
+                    }
+                }
+                val result = withContext(Dispatchers.Default) {
+                    PriceMovementEngine.analyze(PixelImage(loaded.width, loaded.height, pixels))
+                }
+                bitmap = loaded
+                analysis = result
+                status = if (result.accepted) {
+                    "استخراج مسیر انجام شد. خطوط و نقاط روی تصویر اصلی قرار گرفته‌اند."
+                } else {
+                    result.reason
+                }
+            }
+        } catch (_: OutOfMemoryError) {
+            bitmap = null
+            analysis = null
+            status = "حافظه کافی برای این تصویر وجود ندارد؛ تصویر را با ضلع کوچک‌تر انتخاب کن."
+        } catch (_: Exception) {
+            bitmap = null
+            analysis = null
+            status = "در استخراج مسیر قیمت خطایی رخ داد؛ تصویر دیگری را امتحان کن."
+        } finally {
+            isAnalyzing = false
+        }
+    }
+
+    PageFrame("ساختار بازار", palette, onBack) {
+        SectionCard(
+            "موتور مستقل مسیر قیمت",
+            "این بخش مسیر قابل مشاهده قیمت را از پیکسل‌های تصویر استخراج می‌کند؛ به رنگ کندل، نماد و تایم‌فریم وابسته نیست.",
+            palette
+        )
+        Button(
+            onClick = { picker.launch(arrayOf("image/*")) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("انتخاب تصویر برای تحلیل ساختار") }
+
+        if (isAnalyzing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
+            Text("در حال تحلیل هندسی مسیر قیمت...", color = palette.muted, fontSize = 12.sp)
+        }
+
+        val image = bitmap
+        val report = analysis
+        if (image != null) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .aspectRatio(image.width.toFloat() / image.height.toFloat())
+                    .clip(RoundedCornerShape(14.dp))
+            ) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = "تصویر اصلی نمودار",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds
+                )
+                if (report != null && report.accepted) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val sx = size.width / image.width.toFloat()
+                        val sy = size.height / image.height.toFloat()
+                        report.lines.forEach { line ->
+                            val tint = if (line.direction == PriceMovementEngine.Direction.UP) Color(0xFF25E0A0) else Color(0xFFFF657A)
+                            drawLine(
+                                color = tint.copy(alpha = if (line.isMajor) 0.96f else 0.68f),
+                                start = androidx.compose.ui.geometry.Offset(line.x1 * sx, line.y1.toFloat() * sy),
+                                end = androidx.compose.ui.geometry.Offset(line.x2 * sx, line.y2.toFloat() * sy),
+                                strokeWidth = if (line.isMajor) 3.2.dp.toPx() else 2.dp.toPx()
+                            )
+                        }
+                        report.markers.forEach { marker ->
+                            val tint = if (marker.type == com.kingai.chart.engine.PricePathVisionEngine.PivotType.HIGH) Color(0xFFFFB64D) else Color(0xFF43D9FF)
+                            drawCircle(
+                                color = tint,
+                                radius = if (marker.isMajor) 5.dp.toPx() else 3.5.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(marker.x * sx, marker.y.toFloat() * sy)
+                            )
+                        }
+                        report.events.forEach { event ->
+                            val tint = if (event.direction == PriceMovementEngine.Direction.UP) Color(0xFF25E0A0) else Color(0xFFFF657A)
+                            drawLine(
+                                color = tint.copy(alpha = 0.9f),
+                                start = androidx.compose.ui.geometry.Offset(event.brokenSwingX * sx, event.brokenLevelY.toFloat() * sy),
+                                end = androidx.compose.ui.geometry.Offset(event.x * sx, event.brokenLevelY.toFloat() * sy),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                        }
+                    }
+                }
+            }
+            Text("تصویر اصلی با لایه ترسیم ساختار؛ مختصات ترسیم از همان تصویر گرفته شده‌اند.", color = palette.muted, fontSize = 11.sp)
+        }
+
+        Text(status, color = palette.muted, fontSize = 12.sp)
+
+        if (report != null && report.accepted) {
+            val structureLabel = when (report.structure) {
+                PriceMovementEngine.StructureState.HIGHER_SWINGS -> "سقف‌ها و کف‌های بالاتر"
+                PriceMovementEngine.StructureState.LOWER_SWINGS -> "سقف‌ها و کف‌های پایین‌تر"
+                PriceMovementEngine.StructureState.MIXED -> "ساختار ترکیبی"
+                PriceMovementEngine.StructureState.INSUFFICIENT -> "ساختار ناکافی"
+            }
+            val behaviorLabel = when (report.behavior.state) {
+                PriceMovementEngine.BehaviorState.IMPROVING -> "تقویت موج پیشرو"
+                PriceMovementEngine.BehaviorState.WEAKENING -> "تضعیف موج پیشرو"
+                PriceMovementEngine.BehaviorState.BALANCED -> "قدرت نسبتاً متعادل"
+                PriceMovementEngine.BehaviorState.INSUFFICIENT -> "داده کافی نیست"
+            }
+            SectionCard("وضعیت ساختار", structureLabel, palette, palette.secondary)
+            SectionCard("رفتار موج‌ها", behaviorLabel + "\n" + report.behavior.explanation, palette, palette.tertiary)
+            SectionCard(
+                "نقاط چرخش",
+                report.markers.joinToString("   ") { it.label }.ifBlank { "نقطه معتبر کافی شناسایی نشد." },
+                palette
+            )
+            if (report.events.isNotEmpty()) {
+                SectionCard(
+                    "رویدادهای هندسی ساختار",
+                    report.events.joinToString("\n") { event ->
+                        val direction = if (event.direction == PriceMovementEngine.Direction.UP) "صعودی" else "نزولی"
+                        "${if (event.type == PriceMovementEngine.EventType.BOS) "BOS" else "CHoCH"} $direction"
+                    },
+                    palette,
+                    palette.accent
+                )
+            } else {
+                SectionCard("شکست ساختار", "در این تصویر رویداد شکست قابل اتکایی استخراج نشد.", palette)
+            }
+            SectionCard(
+                "کیفیت و محدودیت",
+                "پوشش مسیر: ${(report.path.size.toDouble() / image.width * 100.0).coerceIn(0.0, 100.0).toInt()}٪ از عرض تصویر به‌صورت نقطه نمونه‌برداری شده. این نسخه تحلیل هندسی پیکسل‌هاست؛ BOS/CHoCH فعلاً تأیید بسته‌شدن بدنه کندل نیست و ممکن است خطوط، نوشته‌ها یا اندیکاتورها بر استخراج اثر بگذارند. نتیجه ناکافی عمداً به‌عنوان تحلیل معتبر نمایش داده نمی‌شود.",
+                palette,
+                Color(0xFFFFB45C)
+            )
+        } else if (report != null) {
+            SectionCard("تحلیل قابل تأیید نیست", report.reason, palette, Color(0xFFFF7A83))
+        }
+    }
+}
+
 @Composable
 private fun EducationScreen(palette: Palette, onBack: () -> Unit) {
     val lessons = listOf(
@@ -664,7 +848,7 @@ private fun IndicatorsScreen(palette: Palette, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, soundEnabled: Boolean, onSoundChange: (Boolean) -> Unit, palette: Palette, onBack: () -> Unit) {
+private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> Unit, soundEnabled: Boolean, onSoundChange: (Boolean) -> Unit, palette: Palette, onHistoryClick: () -> Unit, onBack: () -> Unit) {
     PageFrame("شخصی‌سازی و تنظیمات", palette, onBack) {
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(1.dp, palette.secondary.copy(alpha = .3f))) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -673,6 +857,15 @@ private fun SettingsScreen(selectedTheme: String, onThemeSelected: (String) -> U
                     Text("صدای کوتاه هنگام جابه‌جایی؛ قابل خاموش‌کردن", color = palette.muted, fontSize = 11.sp)
                 }
                 Switch(checked = soundEnabled, onCheckedChange = onSoundChange)
+            }
+        }
+        Surface(Modifier.fillMaxWidth().clickable(onClick = onHistoryClick), shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(1.dp, palette.tertiary.copy(alpha = .3f))) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("تاریخچه", color = palette.text, fontWeight = FontWeight.Bold)
+                    Text("مشاهده سوابق فعالیت برنامه", color = palette.muted, fontSize = 12.sp)
+                }
+                Text("مشاهده  ←", color = palette.tertiary, fontWeight = FontWeight.Bold)
             }
         }
         Text("پوسته ظاهری", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
