@@ -211,7 +211,7 @@ class PriceMovementEngineTest {
         assertTrue(result.accepted)
     }
 
-    private fun syntheticCandlestickImage(ambiguousCandleIndex: Int? = null): PixelImage {
+    private fun syntheticCandlestickImage(ambiguousCandleIndices: Set<Int> = emptySet()): PixelImage {
         val width = 520
         val height = 280
         val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
@@ -232,7 +232,7 @@ class PriceMovementEngineTest {
                 bodyBottom = lowY - 25
             }
             for (y in highY..lowY) pixels[y * width + center] = color
-            val bodyHalfWidth = if (i == ambiguousCandleIndex) 0 else 2
+            val bodyHalfWidth = if (i in ambiguousCandleIndices) 0 else 2
             for (x in center - bodyHalfWidth..center + bodyHalfWidth) {
                 for (y in bodyTop..bodyBottom) pixels[y * width + x] = color
             }
@@ -241,13 +241,23 @@ class PriceMovementEngineTest {
     }
 
     @Test
-    fun rejectsAllMarketStructureZonesWhenOneCandleIsGeometricallyUnreadable() {
-        val image = syntheticCandlestickImage(ambiguousCandleIndex = 17)
+    fun acceptsMostlyReadableChartWithOneLocallyAmbiguousCandle() {
+        val image = syntheticCandlestickImage(ambiguousCandleIndices = setOf(17))
         val detection = CandleVisionEngine.analyze(image)
 
         assertTrue("Synthetic chart should contain a full candle field", detection.candles.size >= 30)
-        assertTrue("The test image must include an unreadable candle", detection.candles.any { it.geometryAmbiguous })
+        assertTrue("The test image must include one unreadable candle", detection.candles.any { it.geometryAmbiguous })
 
+        val result = PriceMovementEngine.analyze(image)
+
+        assertTrue(result.reason, result.accepted)
+        assertTrue(result.path.size >= 30)
+        assertTrue(result.swings.size >= 3)
+    }
+
+    @Test
+    fun rejectsAClusterOfUnreadableCandlesThatCouldHideLocalStructure() {
+        val image = syntheticCandlestickImage(ambiguousCandleIndices = setOf(16, 17, 18))
         val result = PriceMovementEngine.analyze(image)
 
         assertFalse(result.accepted)
