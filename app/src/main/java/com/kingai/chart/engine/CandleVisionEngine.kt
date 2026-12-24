@@ -321,10 +321,39 @@ object CandleVisionEngine {
             return
         }
 
+        // First look for multiple dense candle footprints sitting on a continuous,
+        // low-activity trace. Do this before peak splitting: a diagonal overlay can create
+        // extra one-column peaks and make the recursive splitter cut through candle bodies.
+        // A real candle body normally occupies several adjacent columns; isolated wick peaks
+        // are deliberately excluded so touching-candle detection below remains available.
+        val initialActivity = (start..end).map { activity[it] }.sorted()
+        val initialBaseline = initialActivity[initialActivity.size / 2].coerceAtLeast(1)
+        val denseColumns = (start..end).filter { activity[it] > initialBaseline }
+        val denseGroups = ArrayList<IntRange>()
+        if (denseColumns.isNotEmpty()) {
+            var groupStart = denseColumns.first()
+            var previous = groupStart
+            for (column in denseColumns.drop(1)) {
+                if (column > previous + 1) {
+                    denseGroups += groupStart..previous
+                    groupStart = column
+                }
+                previous = column
+            }
+            denseGroups += groupStart..previous
+        }
+        if (denseGroups.size >= 2 &&
+            denseGroups.all { it.last - it.first + 1 in 2..20 } &&
+            denseGroups.zipWithNext().all { (a, b) -> b.first - a.last >= 2 }
+        ) {
+            output.addAll(denseGroups)
+            return
+        }
+
         // Separate touching bodies only when two distinct wick-activity peaks are visible.
         // A single wide candle has one peak; a line trace has nearly uniform column activity.
-        val runActivity = (start..end).map { activity[it] }.sorted()
-        val baselineActivity = runActivity[runActivity.size / 2].coerceAtLeast(1)
+        val runActivity = initialActivity
+        val baselineActivity = initialBaseline
         val peakThreshold = max(2, (baselineActivity * 1.35).toInt())
         val peaks = ArrayList<Int>()
         var x = start + 1
