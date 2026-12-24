@@ -209,13 +209,20 @@ object ChartVisionEngine {
         val bodyRatios = candles.map { it.bodyHeight.toDouble() / it.fullRange.coerceAtLeast(1) }
         val medianBodyRatio = bodyRatios.sorted().let { it[it.size / 2] }
         val wickFraction = candles.count { it.fullRange - it.bodyHeight >= 2 }.toDouble() / candles.size
+        val bottomCoordinates = candles.map { it.low }
+        val bottomSpread = (bottomCoordinates.maxOrNull() ?: 0.0) - (bottomCoordinates.minOrNull() ?: 0.0)
+        val medianRange = candles.map { it.fullRange.toDouble() }.sorted().let { it[it.size / 2] }
+        val commonBaseline = bottomSpread <= max(2.0, medianRange * 0.08)
 
-        // A regular row of histogram bars can look candle-like by color and spacing.
-        if (wickFraction < 0.18 || medianBodyRatio > 0.96) {
+        // Wicks are optional: legitimate candles may have no visible shadow.
+        // Reject only the strongly histogram-like case where every body fills its range
+        // and almost all bars share one common baseline. Otherwise preserve the geometry
+        // and let confidence reflect the ambiguity instead of requiring a wick.
+        if (wickFraction < 0.18 && medianBodyRatio > 0.96 && commonBaseline) {
             return ChartGuardResult(
                 ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
                 imageScore,
-                "ستون‌های رنگی دیده شدند، اما سایه‌های کندلیِ کافی برای تأیید نمودار پیدا نشد؛ ممکن است تصویر مربوط به هیستوگرام یا ابزار دیگری باشد.",
+                "شکل‌های عمودی دیده شدند، اما بدنه‌ها تا انتهای یک خط مبنای مشترک امتداد دارند؛ تشخیص کندل از ستون‌های نموداری قطعی نیست.",
                 candles.size, bullish, bearish, neutral,
                 candleDetectionScore = 35
             )
