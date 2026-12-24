@@ -15,7 +15,7 @@ object PriceMovementEngine {
     enum class Direction { UP, DOWN }
     enum class LegRole { ADVANCE, RETRACEMENT, ALTERNATING }
     enum class StructureState { HIGHER_SWINGS, LOWER_SWINGS, MIXED, INSUFFICIENT }
-    enum class EventType { BOS, CHOCH }
+    enum class EventType { BOS, CHOCH, FAILED_BREAKOUT }
     enum class BehaviorState { IMPROVING, WEAKENING, BALANCED, INSUFFICIENT }
 
     data class SwingPoint(
@@ -289,45 +289,69 @@ object PriceMovementEngine {
         val lows = swings.filter { it.type == PricePathVisionEngine.PivotType.LOW }
         if (highs.size < 2 || lows.size < 2) return emptyList()
 
-        // A trend continuation breaks the previous same-side swing. A reversal
-        // warning breaks the latest protected opposite-side swing. Looking only
-        // after the most recent pivot used to hide valid breaks that formed the
-        // pivot itself; the crossing must simply occur after the level it breaks.
-        val candidates = ArrayList<StructureEvent>()
-
-        fun crossing(level: SwingPoint, direction: Direction): PricePathVisionEngine.Point? =
+        fun firstCrossing(level: SwingPoint, direction: Direction): PricePathVisionEngine.Point? =
             points.asSequence()
                 .filter { it.x > level.x }
                 .firstOrNull { point ->
                     if (direction == Direction.UP) point.y < level.y else point.y > level.y
                 }
 
-        when (structure) {
-            StructureState.HIGHER_SWINGS -> {
-                crossing(highs[highs.lastIndex - 1], Direction.UP)?.let { point ->
-                    val level = highs[highs.lastIndex - 1]
-                    candidates += StructureEvent(EventType.BOS, Direction.UP, point.x, point.y, level.x, level.y)
+        fun failedBreak(level: SwingPoint, direction: Direction): PricePathVisionEngine.Point? {
+            val penetration = max(2.0, level.importance * 0.08)
+            var crossedAtX: Int? = null
+            for (point in points) {
+                if (point.x <= level.x) continue
+                val beyond = if (direction == Direction.UP) {
+                    point.y < level.y - penetration
+                } else {
+                    point.y > level.y + penetration
                 }
-                crossing(lows.last(), Direction.DOWN)?.let { point ->
-                    val level = lows.last()
-                    candidates += StructureEvent(EventType.CHOCH, Direction.DOWN, point.x, point.y, level.x, level.y)
+                val returned = if (direction == Direction.UP) {
+                    point.y > level.y + penetration
+                } else {
+                    point.y < level.y - penetration
+                }
+                if (crossedAtX == null && beyond) {
+                    crossedAtX = point.x
+                } else if (crossedAtX != null && returned && point.x - crossedAtX >= 2) {
+                    return point
                 }
             }
+            return null
+        }
+
+        fun eventAtLevel(
+            level: SwingPoint,
+            direction: Direction,
+            continuation: Boolean
+        ): StructureEvent? {
+            val failed = failedBreak(level, direction)
+            if (failed != null) {
+                return StructureEvent(
+                    EventType.FAILED_BREAKOUT, direction, failed.x, failed.y, level.x, level.y
+                )
+            }
+            val crossing = firstCrossing(level, direction) ?: return null
+            return StructureEvent(
+                if (continuation) EventType.BOS else EventType.CHOCH,
+                direction, crossing.x, crossing.y, level.x, level.y
+            )
+        }
+
+        val candidates = ArrayList<StructureEvent>()
+        when (structure) {
+            StructureState.HIGHER_SWINGS -> {
+                eventAtLevel(highs[highs.lastIndex - 1], Direction.UP, true)?.let(candidates::add)
+                eventAtLevel(lows.last(), Direction.DOWN, false)?.let(candidates::add)
+            }
             StructureState.LOWER_SWINGS -> {
-                crossing(lows[lows.lastIndex - 1], Direction.DOWN)?.let { point ->
-                    val level = lows[lows.lastIndex - 1]
-                    candidates += StructureEvent(EventType.BOS, Direction.DOWN, point.x, point.y, level.x, level.y)
-                }
-                crossing(highs.last(), Direction.UP)?.let { point ->
-                    val level = highs.last()
-                    candidates += StructureEvent(EventType.CHOCH, Direction.UP, point.x, point.y, level.x, level.y)
-                }
+                eventAtLevel(lows[lows.lastIndex - 1], Direction.DOWN, true)?.let(candidates::add)
+                eventAtLevel(highs.last(), Direction.UP, false)?.let(candidates::add)
             }
             StructureState.MIXED, StructureState.INSUFFICIENT -> Unit
         }
 
-        // Report only the latest visible structural crossing; older historical
-        // crossings are less useful and can clutter the compact chart overlay.
+        // Report only the latest visible structural event to keep the overlay readable.
         return candidates.maxByOrNull { it.x }?.let(::listOf) ?: emptyList()
     }
 
