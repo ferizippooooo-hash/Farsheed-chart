@@ -285,7 +285,17 @@ object CandleVisionEngine {
         val db = b - background.b
         val distance = sqrt((dr * dr + dg * dg + db * db).toDouble())
         val localContrast = max(abs(dr), max(abs(dg), abs(db)))
-        return distance >= 42.0 || localContrast >= 34
+        val pixelChroma = max(r, max(g, b)) - min(r, min(g, b))
+        val backgroundChroma = max(background.r, max(background.g, background.b)) -
+            min(background.r, min(background.g, background.b))
+        // Monochrome chart themes often use pure white/black/gray candles. Their
+        // geometry must remain detectable even though hue carries no direction.
+        val monochromeContrast = pixelChroma <= 18 && backgroundChroma <= 18
+        return if (monochromeContrast) {
+            distance >= 24.0 || localContrast >= 20
+        } else {
+            distance >= 42.0 || localContrast >= 34
+        }
     }
 
     private fun classifyDirection(samples: List<Int>, background: Rgb): CandleDirection {
