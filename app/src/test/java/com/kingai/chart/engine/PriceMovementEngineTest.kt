@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PriceMovementEngineTest {
+    // Regression coverage for the independent movement interpreter.
     @Test
     fun convertsAlternatingPivotsIntoDrawableMovementLegs() {
         val result = PriceMovementEngine.analyze(pathResult(listOf(
