@@ -211,7 +211,7 @@ class PriceMovementEngineTest {
         assertTrue(result.accepted)
     }
 
-    private fun syntheticCandlestickImage(): PixelImage {
+    private fun syntheticCandlestickImage(ambiguousCandleIndex: Int? = null): PixelImage {
         val width = 520
         val height = 280
         val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
@@ -232,11 +232,29 @@ class PriceMovementEngineTest {
                 bodyBottom = lowY - 25
             }
             for (y in highY..lowY) pixels[y * width + center] = color
-            for (x in center - 2..center + 2) {
+            val bodyHalfWidth = if (i == ambiguousCandleIndex) 0 else 2
+            for (x in center - bodyHalfWidth..center + bodyHalfWidth) {
                 for (y in bodyTop..bodyBottom) pixels[y * width + x] = color
             }
         }
         return PixelImage(width, height, pixels)
+    }
+
+    @Test
+    fun rejectsAllMarketStructureZonesWhenOneCandleIsGeometricallyUnreadable() {
+        val image = syntheticCandlestickImage(ambiguousCandleIndex = 17)
+        val detection = CandleVisionEngine.analyze(image)
+
+        assertTrue("Synthetic chart should contain a full candle field", detection.candles.size >= 30)
+        assertTrue("The test image must include an unreadable candle", detection.candles.any { it.geometryAmbiguous })
+
+        val result = PriceMovementEngine.analyze(image)
+
+        assertFalse(result.accepted)
+        assertTrue(result.reason.contains("زوم"))
+        assertTrue(result.zones.isEmpty())
+        assertTrue(result.lines.isEmpty())
+        assertTrue(result.markers.isEmpty())
     }
 
     @Test
