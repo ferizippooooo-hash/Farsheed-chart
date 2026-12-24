@@ -157,6 +157,36 @@ class CandleVisionEngineTest {
         assertTrue(result.candles.all { it.upperWickPx >= 0 && it.lowerWickPx >= 0 })
     }
 
+    @Test
+    fun keepsCandleCountWhenDiagonalIndicatorCrossesTheCandleField() {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
+        val candleColor = 0xFF35B8A8.toInt()
+        val indicatorColor = 0xFFFFC857.toInt()
+
+        for (index in 0 until 24) {
+            val center = 18 + index * 14
+            val top = 72 + (index % 5) * 4
+            val bottom = top + 44 + (index % 4) * 2
+            val bodyTop = top + 15
+            val bodyBottom = bodyTop + 5
+            for (y in top..bottom) pixels[y * width + center] = candleColor
+            for (x in center - 2..center + 2) {
+                for (y in bodyTop..bodyBottom) pixels[y * width + x] = candleColor
+            }
+        }
+
+        // A continuous moving-average-like trace bridges the empty columns between candles.
+        for (x in 8 until width - 8) {
+            val y = 105 + ((x * 3) / 17) % 70
+            pixels[y * width + x] = indicatorColor
+        }
+
+        val result = CandleVisionEngine.analyze(PixelImage(width, height, pixels))
+        assertEquals("Overlay must not merge separate candle bodies", 24, result.candles.size)
+    }
+
     private fun touchingCandlesImage(): PixelImage {
         val width = 240
         val height = 160
