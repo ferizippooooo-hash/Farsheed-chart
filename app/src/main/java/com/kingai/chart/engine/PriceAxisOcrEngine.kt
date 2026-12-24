@@ -21,14 +21,21 @@ object PriceAxisOcrEngine {
         val recognizedLabels: List<String>
     )
 
-    suspend fun readRightAxis(bitmap: Bitmap): ReadResult {
+    suspend fun readRightAxis(
+        bitmap: Bitmap,
+        plotTop: Int? = null,
+        plotBottom: Int? = null
+    ): ReadResult {
         if (bitmap.width < 160 || bitmap.height < 120) {
             return ReadResult(Status.INSUFFICIENT_TICKS, emptyList(), emptyList())
         }
 
         val cropLeft = (bitmap.width * 0.82f).toInt().coerceIn(0, bitmap.width - 1)
-        val cropTop = (bitmap.height * 0.06f).toInt().coerceIn(0, bitmap.height - 1)
-        val cropBottom = (bitmap.height * 0.94f).toInt().coerceIn(cropTop + 1, bitmap.height)
+        val verticalPadding = (bitmap.height * 0.02f).toInt()
+        val cropTop = ((plotTop ?: (bitmap.height * 0.06f).toInt()) - verticalPadding)
+            .coerceIn(0, bitmap.height - 1)
+        val cropBottom = ((plotBottom ?: (bitmap.height * 0.94f).toInt()) + verticalPadding)
+            .coerceIn(cropTop + 1, bitmap.height)
         val crop = Bitmap.createBitmap(
             bitmap,
             cropLeft,
