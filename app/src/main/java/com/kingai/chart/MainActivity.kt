@@ -733,6 +733,32 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                         val sx = size.width / image.width.toFloat()
                         val sy = size.height / image.height.toFloat()
 
+                        // Repeated swing reactions are shown as bands, not razor-thin levels.
+                        report.zones.forEach { zone ->
+                            val tint = if (zone.type == PriceMovementEngine.ZoneType.SUPPORT) {
+                                Color(0xFF35D99A)
+                            } else {
+                                Color(0xFFFFB64D)
+                            }
+                            val startX = zone.firstTouchX * sx
+                            val topY = zone.topY.toFloat() * sy
+                            val bottomY = zone.bottomY.toFloat() * sy
+                            drawRect(
+                                color = tint.copy(alpha = 0.12f),
+                                topLeft = androidx.compose.ui.geometry.Offset(startX, topY),
+                                size = androidx.compose.ui.geometry.Size(
+                                    (size.width - startX).coerceAtLeast(0f),
+                                    (bottomY - topY).coerceAtLeast(1f)
+                                )
+                            )
+                            drawLine(
+                                color = tint.copy(alpha = 0.78f),
+                                start = androidx.compose.ui.geometry.Offset(startX, zone.centerY.toFloat() * sy),
+                                end = androidx.compose.ui.geometry.Offset(size.width, zone.centerY.toFloat() * sy),
+                                strokeWidth = 1.4.dp.toPx()
+                            )
+                        }
+
                         // Show the recovered price trace itself, not only the simplified swing connectors.
                         report.path.zipWithNext().forEach { (first, second) ->
                             drawLine(
@@ -806,6 +832,16 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                 "مقایسه موج‌های اخیر",
                 legSummary.ifBlank { "برای مقایسه موج‌ها داده کافی نیست." } +
                     "\nاعداد دامنه و سرعت از مختصات تصویر به دست آمده‌اند و قیمت واقعی یا تعداد کندل نیستند.",
+                palette,
+                palette.accent
+            )
+            val zoneSummary = report.zones.joinToString("\n") { zone ->
+                val label = if (zone.type == PriceMovementEngine.ZoneType.SUPPORT) "حمایت" else "مقاومت"
+                "$label | ${zone.touches} واکنش | محدوده تصویری ${String.format(Locale.US, "%.1f", zone.topY)} تا ${String.format(Locale.US, "%.1f", zone.bottomY)}"
+            }
+            SectionCard(
+                "مناطق حمایت و مقاومت",
+                zoneSummary.ifBlank { "برای تشکیل ناحیه تکرارشونده، واکنش‌های کافی در تصویر شناسایی نشد." },
                 palette,
                 palette.accent
             )

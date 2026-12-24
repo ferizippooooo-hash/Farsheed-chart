@@ -174,6 +174,27 @@ class PriceMovementEngineTest {
     }
 
     @Test
+    fun groupsRepeatedSwingHighsAndLowsIntoSupportResistanceZones() {
+        val result = PriceMovementEngine.analyze(pathResult(listOf(
+            pivot(10, 200.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(60, 100.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(110, 203.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(160, 103.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(210, 198.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(260, 98.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(310, 205.0, PricePathVisionEngine.PivotType.LOW)
+        )))
+
+        assertTrue(result.accepted)
+        assertTrue(result.zones.any {
+            it.type == PriceMovementEngine.ZoneType.SUPPORT && it.touches >= 2
+        })
+        assertTrue(result.zones.any {
+            it.type == PriceMovementEngine.ZoneType.RESISTANCE && it.touches >= 2
+        })
+    }
+
+    @Test
     fun usesSharedCandleClosesAndWickExtremesForCandlestickImages() {
         val result = PriceMovementEngine.analyze(syntheticCandlestickImage())
 

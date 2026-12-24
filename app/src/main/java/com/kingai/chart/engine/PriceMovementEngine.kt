@@ -17,6 +17,7 @@ object PriceMovementEngine {
     enum class StructureState { HIGHER_SWINGS, LOWER_SWINGS, MIXED, INSUFFICIENT }
     enum class EventType { BOS, CHOCH, FAILED_BREAKOUT }
     enum class BehaviorState { IMPROVING, WEAKENING, BALANCED, INSUFFICIENT }
+    enum class ZoneType { SUPPORT, RESISTANCE }
 
     data class SwingPoint(
         val x: Int,
@@ -24,6 +25,17 @@ object PriceMovementEngine {
         val type: PricePathVisionEngine.PivotType,
         val importance: Double,
         val label: String
+    )
+
+    data class PriceZone(
+        val type: ZoneType,
+        val topY: Double,
+        val bottomY: Double,
+        val centerY: Double,
+        val touches: Int,
+        val firstTouchX: Int,
+        val lastTouchX: Int,
+        val strength: Double
     )
 
     data class MovementLeg(
@@ -89,6 +101,7 @@ object PriceMovementEngine {
         val legs: List<MovementLeg>,
         val lines: List<DrawLine>,
         val markers: List<DrawMarker>,
+        val zones: List<PriceZone>,
         val structure: StructureState,
         val events: List<StructureEvent>,
         val waveAssessments: List<WaveAssessment>,
@@ -223,12 +236,14 @@ object PriceMovementEngine {
                 swing.importance >= minAmplitude * 1.5
             )
         }
+        val zones = buildZones(swings, path.plotTop, path.plotBottom)
         return Result(
             path = path.points,
             swings = swings,
             legs = legs,
             lines = lines,
             markers = markers,
+            zones = zones,
             structure = structure,
             events = events,
             waveAssessments = assessments,
@@ -445,6 +460,52 @@ object PriceMovementEngine {
         return candidates.maxByOrNull { it.x }?.let(::listOf) ?: emptyList()
     }
 
+    private fun buildZones(
+        swings: List<SwingPoint>,
+        plotTop: Int,
+        plotBottom: Int
+    ): List<PriceZone> {
+        if (swings.size < 4 || plotBottom <= plotTop) return emptyList()
+        val tolerance = max(4.0, (plotBottom - plotTop) * 0.025)
+        val margin = max(2.0, tolerance * 0.20)
+        val zones = ArrayList<PriceZone>()
+
+        for (type in listOf(ZoneType.RESISTANCE, ZoneType.SUPPORT)) {
+            val pivotType = if (type == ZoneType.RESISTANCE)
+                PricePathVisionEngine.PivotType.HIGH else PricePathVisionEngine.PivotType.LOW
+            val candidates = swings.filter { it.type == pivotType }.sortedBy { it.y }
+            val clusters = ArrayList<MutableList<SwingPoint>>()
+
+            for (swing in candidates) {
+                val cluster = clusters.lastOrNull()
+                if (cluster != null && abs(swing.y - cluster.map { it.y }.average()) <= tolerance) {
+                    cluster += swing
+                } else {
+                    clusters += mutableListOf(swing)
+                }
+            }
+
+            for (cluster in clusters) {
+                if (cluster.size < 2) continue
+                val rawTop = cluster.minOf { it.y }
+                val rawBottom = cluster.maxOf { it.y }
+                val top = (rawTop - margin).coerceAtLeast(plotTop.toDouble())
+                val bottom = (rawBottom + margin).coerceAtMost(plotBottom.toDouble())
+                zones += PriceZone(
+                    type = type,
+                    topY = top,
+                    bottomY = bottom,
+                    centerY = (rawTop + rawBottom) / 2.0,
+                    touches = cluster.size,
+                    firstTouchX = cluster.minOf { it.x },
+                    lastTouchX = cluster.maxOf { it.x },
+                    strength = (cluster.size / 4.0).coerceIn(0.0, 1.0)
+                )
+            }
+        }
+        return zones.sortedBy { it.centerY }
+    }
+
     private fun assessWaves(legs: List<MovementLeg>): List<WaveAssessment> {
         val impulses = ArrayList<MovementLeg>()
         return legs.map { leg ->
@@ -508,7 +569,7 @@ object PriceMovementEngine {
         reason: String
     ) = Result(
         path = points, swings = emptyList(), legs = emptyList(), lines = emptyList(),
-        markers = emptyList(), structure = StructureState.INSUFFICIENT,
+        markers = emptyList(), zones = emptyList(), structure = StructureState.INSUFFICIENT,
         events = emptyList(), waveAssessments = emptyList(),
         behavior = BehaviorSummary(
             BehaviorState.INSUFFICIENT, null, null, null, false,
