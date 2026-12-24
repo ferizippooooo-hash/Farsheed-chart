@@ -538,7 +538,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             selectedUri = uri
             result = null
             bitmap = null
-            status = "تصویر دریافت شد؛ در حال بررسی ساختار تصویر و کندل‌ها هستیم..."
+            status = "تصویر دریافت شد؛ در حال بررسی نمودار..."
         }
     }
 
@@ -568,7 +568,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
                 }
                 result = analysis
                 status = if (analysis.guard.accepted) {
-                    "بررسی تصویر در حالت ${runtimeTierLabel(runtimeBudget.tier)} انجام شد؛ جزئیات استخراج‌شده در ادامه آمده است."
+                    "بررسی تصویر انجام شد؛ نتیجه در ادامه نمایش داده می‌شود."
                 } else {
                     "تصویر از مرحله اعتبارسنجی عبور نکرد؛ برای جلوگیری از تحلیل اشتباه، گزارش فنی تولید نشد."
                 }
@@ -587,12 +587,6 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     }
 
     PageFrame("بررسی و تحلیل نمودار", palette, onBack) {
-        SectionCard(
-            "تنظیم هوشمند توان پردازش",
-            "${runtimeTierLabel(runtimeBudget.tier)} — ${runtimeBudget.reason} حداکثر ضلع تصویر: ${runtimeBudget.maxImageDimension} پیکسل.",
-            palette,
-            palette.tertiary
-        )
         SectionCard(
             "بررسی اعتبار تصویر",
             "ابتدا بررسی می‌کنیم تصویر برای تحلیل نمودار مناسب و خواناست. اگر اطلاعات کافی نباشد، از ارائه نتیجه نامطمئن خودداری می‌کنیم.",
@@ -614,7 +608,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
 
         if (isAnalyzing) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
-            Text("در حال استخراج کندل‌ها و محاسبه شاخص‌ها...", color = palette.muted, fontSize = 12.sp)
+            Text("در حال تحلیل نمودار...", color = palette.muted, fontSize = 12.sp)
         }
 
         bitmap?.let {
@@ -625,7 +619,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
                     .clickable { showFullScreen = true },
                 contentScale = ContentScale.Fit
             )
-            Text("ابعاد پردازش: ${it.width} × ${it.height} پیکسل", color = palette.muted, fontSize = 11.sp)
+            Text("برای مشاهده جزئیات، تصویر را لمس کن و بزرگ‌نمایی کن.", color = palette.muted, fontSize = 11.sp)
         }
 
         if (showFullScreen) {
