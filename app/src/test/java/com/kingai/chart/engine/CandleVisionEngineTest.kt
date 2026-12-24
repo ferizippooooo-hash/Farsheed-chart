@@ -81,6 +81,45 @@ class CandleVisionEngineTest {
         assertTrue(result.candles.all { it.bodyHeightPx > 0 })
     }
 
+
+    @Test
+    fun recognizesCandlesWithAlternativeBrightPaletteOnLightBackground() {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFFF7F8FA.toInt() }
+        val colors = listOf(0xFF2878D0.toInt(), 0xFFE0A52B.toInt(), 0xFF8A63C7.toInt())
+        for (index in 0 until 24) {
+            val center = 22 + index * 19
+            val top = 65 + (index % 4) * 4
+            val bottom = top + 50 + (index % 3) * 3
+            val bodyTop = top + if (index % 3 == 0) 2 else 18
+            val bodyBottom = bodyTop + if (index % 3 == 0) 1 else 12
+            val color = colors[index % colors.size]
+            for (y in top..bottom) pixels[y * width + center] = color
+            for (x in center - 3..center + 3) {
+                for (y in bodyTop..bodyBottom) pixels[y * width + x] = color
+            }
+        }
+        val result = CandleVisionEngine.analyze(PixelImage(width, height, pixels))
+        assertEquals(24, result.candles.size)
+        assertTrue(result.candles.all { it.direction == CandleDirection.NEUTRAL })
+        assertTrue(result.candles.all { !it.geometryAmbiguous })
+    }
+
+    @Test
+    fun retainsThinBodiesNearTopMiddleAndBottomOfLongWickRange() {
+        val image = chartImage(
+            count = 18,
+            colorFor = { 0xFF4A9FEA.toInt() },
+            bodyHeightFor = { 1 },
+            bodyOffsetFor = { index -> when (index % 3) { 0 -> 2; 1 -> 20; else -> 38 } }
+        )
+        val result = CandleVisionEngine.analyze(image)
+        assertEquals(18, result.candles.size)
+        assertTrue(result.candles.all { it.isDoji && it.isWeakBody })
+        assertTrue(result.candles.all { it.upperWickPx >= 0 && it.lowerWickPx >= 0 })
+    }
+
     private fun touchingCandlesImage(): PixelImage {
         val width = 240
         val height = 160
@@ -218,7 +257,8 @@ class CandleVisionEngineTest {
         colorFor: (Int) -> Int,
         bodyHeightFor: (Int) -> Int,
         bodyWidth: Int = 5,
-        spacing: Int = 14
+        spacing: Int = 14,
+        bodyOffsetFor: (Int) -> Int = { 15 }
     ): PixelImage {
         val width = 520
         val height = 280
@@ -233,8 +273,8 @@ class CandleVisionEngineTest {
             val top = 72 + (index % 5) * 5
             val bottom = top + 44 + (index % 4) * 3
             val bodyHeight = bodyHeightFor(index).coerceAtLeast(1)
-            val bodyTop = top + 15
-            val bodyBottom = min(bottom - 8, bodyTop + bodyHeight - 1)
+            val bodyTop = top + bodyOffsetFor(index).coerceIn(1, 38)
+            val bodyBottom = min(bottom - 2, bodyTop + bodyHeight - 1)
             val color = colorFor(index)
 
             // One-pixel wick; wider body. Segmentation should use this geometry,
