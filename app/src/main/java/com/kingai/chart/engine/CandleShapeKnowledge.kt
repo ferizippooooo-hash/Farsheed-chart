@@ -12,6 +12,8 @@ import kotlin.math.abs
 internal object CandleShapeKnowledge {
     enum class Label { DOJI, VERY_SMALL_BODY, SMALL_BODY, MEDIUM_BODY, LARGE_BODY, UNRESOLVED }
 
+    enum class WickProfile { NO_LONG_WICK, LONG_UPPER, LONG_LOWER, LONG_BOTH, UNRESOLVED }
+
     data class Features(
         val bodyToRange: Double,
         val upperWickToRange: Double,
@@ -42,10 +44,15 @@ internal object CandleShapeKnowledge {
         sample("small-balanced", Label.SMALL_BODY, 0.25, 0.36, 0.39, 0.13),
         sample("small-upper-wick", Label.SMALL_BODY, 0.29, 0.58, 0.13, 0.12),
         sample("small-lower-wick", Label.SMALL_BODY, 0.31, 0.12, 0.57, 0.14),
+        sample("small-long-upper", Label.SMALL_BODY, 0.28, 0.58, 0.14, 0.12),
+        sample("small-long-lower", Label.SMALL_BODY, 0.28, 0.14, 0.58, 0.12),
 
         sample("medium-balanced", Label.MEDIUM_BODY, 0.43, 0.27, 0.30, 0.14),
         sample("medium-short-wicks", Label.MEDIUM_BODY, 0.52, 0.22, 0.26, 0.16),
         sample("medium-upper", Label.MEDIUM_BODY, 0.48, 0.40, 0.12, 0.13),
+        sample("medium-long-upper", Label.MEDIUM_BODY, 0.42, 0.50, 0.08, 0.13),
+        sample("medium-long-lower", Label.MEDIUM_BODY, 0.42, 0.08, 0.50, 0.13),
+        sample("medium-long-both", Label.MEDIUM_BODY, 0.38, 0.31, 0.31, 0.13),
 
         sample("large-balanced", Label.LARGE_BODY, 0.68, 0.15, 0.17, 0.15),
         sample("large-short-wicks", Label.LARGE_BODY, 0.84, 0.08, 0.08, 0.17),
@@ -53,6 +60,34 @@ internal object CandleShapeKnowledge {
     )
 
     data class Classification(val label: Label, val agreement: Double, val nearestExampleIds: List<String>)
+
+    /**
+     * Wick morphology is classified independently from body size. This allows a small
+     * or medium body to retain its body class while also carrying a long-upper/lower-wick
+     * descriptor useful to later context analysis.
+     */
+    fun classifyWickProfile(
+        bodyToRange: Double,
+        upperWickToRange: Double,
+        lowerWickToRange: Double
+    ): WickProfile {
+        val values = listOf(bodyToRange, upperWickToRange, lowerWickToRange)
+        if (values.any { !it.isFinite() || it < 0.0 } ||
+            bodyToRange > 1.0 ||
+            upperWickToRange + bodyToRange + lowerWickToRange > 1.25
+        ) return WickProfile.UNRESOLVED
+
+        val longUpper = upperWickToRange >= 0.30 &&
+            upperWickToRange >= bodyToRange * 0.80
+        val longLower = lowerWickToRange >= 0.30 &&
+            lowerWickToRange >= bodyToRange * 0.80
+        return when {
+            longUpper && longLower -> WickProfile.LONG_BOTH
+            longUpper -> WickProfile.LONG_UPPER
+            longLower -> WickProfile.LONG_LOWER
+            else -> WickProfile.NO_LONG_WICK
+        }
+    }
 
     fun classify(features: Features): Classification {
         val values = listOf(
