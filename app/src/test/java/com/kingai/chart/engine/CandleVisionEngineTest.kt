@@ -59,6 +59,25 @@ class CandleVisionEngineTest {
         assertTrue(result.candles.all { it.highY <= it.lowY })
     }
 
+
+    @Test
+    fun recognizesFortyCandlesWhenNinetyFivePercentHaveDojiOrWeakBodies() {
+        val image = chartImage(
+            count = 40,
+            colorFor = { index -> if (index % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt() },
+            bodyHeightFor = { index -> if (index < 38) 1 else 5 }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertTrue("The synthetic chart should remain geometrically readable", result.accepted)
+        assertEquals("Doji/weak candles must not be dropped", 40, result.candles.size)
+        assertTrue("At least 95% should be classified as doji or weak-body",
+            result.candles.count { it.isDoji || it.isWeakBody } >= 38)
+        assertTrue("Every candle must retain a separated body geometry",
+            result.candles.none { it.geometryAmbiguous })
+    }
+
     @Test
     fun geometryCountDoesNotDependOnBullishOrBearishClassification() {
         val bullish = chartImage(20, { 0xFF31B8A8.toInt() }, { 3 })
