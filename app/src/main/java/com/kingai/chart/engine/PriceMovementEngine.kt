@@ -5,19 +5,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Second-stage price-movement interpreter.
+ * Second-stage interpreter for the geometry recovered by PricePathVisionEngine.
+ * It never changes ChartVisionEngine and never assumes candle colors, symbol or timeframe.
+ * All drawing coordinates remain in the original image coordinate space.
  *
- * ChartVisionEngine remains the original chart-image guard and candle detector.
- * PricePathVisionEngine remains responsible for recovering a color-agnostic path.
- * This engine interprets that path as meaningful swings and drawable movement legs.
- *
- * It does not read symbol/timeframe labels, infer real prices, or emit trade signals.
- * All coordinates refer to the original input image.
+ * The output describes visible geometry only. It does not claim true order flow or issue trades.
  */
 object PriceMovementEngine {
     enum class Direction { UP, DOWN }
     enum class LegRole { ADVANCE, RETRACEMENT, ALTERNATING }
     enum class StructureState { HIGHER_SWINGS, LOWER_SWINGS, MIXED, INSUFFICIENT }
+    enum class EventType { BOS, CHOCH }
+    enum class BehaviorState { IMPROVING, WEAKENING, BALANCED, INSUFFICIENT }
 
     data class SwingPoint(
         val x: Int,
@@ -34,7 +33,37 @@ object PriceMovementEngine {
         val role: LegRole,
         val amplitudePx: Double,
         val horizontalDistancePx: Int,
-        val relativeStrength: Double
+        val relativeStrength: Double,
+        val speedPxPerBar: Double,
+        val retracementRatio: Double?
+    )
+
+    data class StructureEvent(
+        val type: EventType,
+        val direction: Direction,
+        val x: Int,
+        val y: Double,
+        val brokenSwingX: Int,
+        val brokenLevelY: Double
+    )
+
+    data class WaveAssessment(
+        val direction: Direction,
+        val amplitudePx: Double,
+        val durationPx: Int,
+        val speedPxPerBar: Double,
+        val relativeStrength: Double,
+        val retracementRatio: Double?,
+        val isWeakerThanPrevious: Boolean
+    )
+
+    data class BehaviorSummary(
+        val state: BehaviorState,
+        val latestImpulseStrength: Double?,
+        val previousImpulseStrength: Double?,
+        val latestRetracementRatio: Double?,
+        val momentumWeakening: Boolean,
+        val explanation: String
     )
 
     data class DrawLine(
@@ -61,6 +90,9 @@ object PriceMovementEngine {
         val lines: List<DrawLine>,
         val markers: List<DrawMarker>,
         val structure: StructureState,
+        val events: List<StructureEvent>,
+        val waveAssessments: List<WaveAssessment>,
+        val behavior: BehaviorSummary,
         val accepted: Boolean,
         val reason: String
     )
@@ -68,45 +100,53 @@ object PriceMovementEngine {
     fun analyze(image: PixelImage): Result = analyze(PricePathVisionEngine.analyze(image))
 
     fun analyze(path: PricePathVisionEngine.Result): Result {
-        if (!path.accepted || path.points.size < 12 || path.pivots.size < 2) {
-            return emptyResult(path.points, "مسیر قیمت با اطمینان کافی استخراج نشده است.")
-        }
+        if (!path.accepted || path.points.size < 12 || path.pivots.size < 2 ||
+            path.plotRight <= path.plotLeft || path.plotBottom <= path.plotTop
+        ) return emptyResult(path.points, "مسیر قیمت با اطمینان کافی استخراج نشده است.")
 
-        val minAmplitude = max(7.0, (path.plotBottom - path.plotTop) * 0.035)
-        val minHorizontal = max(5, (path.plotRight - path.plotLeft) / 90)
-        val ordered = path.pivots.sortedBy { it.x }
-        val alternating = enforceAlternation(ordered)
+        val plotHeight = (path.plotBottom - path.plotTop).toDouble()
+        val plotWidth = path.plotRight - path.plotLeft
+        val minAmplitude = max(5.0, plotHeight * 0.025)
+        val minHorizontal = max(4, plotWidth / 110)
+        val alternating = enforceAlternation(path.pivots.sortedBy { it.x })
         val major = filterMajor(alternating, minAmplitude, minHorizontal)
-        if (major.size < 2) {
-            return emptyResult(path.points, "نوسان‌های اصلی از نویزهای کوچک با اطمینان کافی جدا نشدند.")
+        if (major.size < 3) {
+            return emptyResult(path.points, "برای تفکیک موج‌های اصلی، نقاط چرخش کافی و قابل اتکا وجود ندارد.")
         }
 
-        val labeled = labelSwings(major)
-        val legs = buildLegs(labeled, minAmplitude)
-        val lines = legs.map {
+        val swings = labelSwings(major)
+        val structure = evaluateStructure(swings)
+        val legs = buildLegs(swings)
+        val events = detectStructureEvents(path.points, swings, structure)
+        val assessments = assessWaves(legs)
+        val behavior = summarizeBehavior(legs, assessments)
+        val medianAmplitude = median(legs.map { it.amplitudePx }).coerceAtLeast(1.0)
+        val lines = legs.map { leg ->
             DrawLine(
-                x1 = it.start.x,
-                y1 = it.start.y,
-                x2 = it.end.x,
-                y2 = it.end.y,
-                direction = it.direction,
-                isMajor = it.amplitudePx >= minAmplitude * 1.8
+                leg.start.x, leg.start.y, leg.end.x, leg.end.y, leg.direction,
+                leg.amplitudePx >= medianAmplitude * 1.35
             )
         }
-        val markers = labeled.map {
-            DrawMarker(it.x, it.y, it.type, it.label, it.importance >= minAmplitude * 1.8)
+        val markers = swings.map { swing ->
+            DrawMarker(
+                swing.x, swing.y, swing.type, swing.label,
+                swing.importance >= minAmplitude * 1.5
+            )
         }
-        val state = evaluateStructure(labeled)
         return Result(
             path = path.points,
-            swings = labeled,
+            swings = swings,
             legs = legs,
             lines = lines,
             markers = markers,
-            structure = state,
-            accepted = legs.isNotEmpty(),
-            reason = if (legs.isNotEmpty()) "مسیر قیمت و موج‌های اصلی استخراج شدند؛ مختصات رسم به تصویر اصلی تعلق دارند."
-            else "مسیر استخراج شد، اما موج اصلی قابل اتکایی جدا نشد."
+            structure = structure,
+            events = events,
+            waveAssessments = assessments,
+            behavior = behavior,
+            accepted = legs.size >= 2,
+            reason = if (legs.size >= 2)
+                "مسیر و موج‌ها استخراج شدند؛ ارزیابی رفتار فقط بر پایه هندسه قابل مشاهده تصویر است."
+            else "مسیر استخراج شد، اما برای تحلیل رفتار موج‌ها شواهد کافی نیست."
         )
     }
 
@@ -119,35 +159,32 @@ object PriceMovementEngine {
             if (previous == null || previous.type != pivot.type) {
                 result += pivot
             } else {
-                val moreExtreme = when (pivot.type) {
-                    PricePathVisionEngine.PivotType.HIGH -> pivot.y < previous.y
-                    PricePathVisionEngine.PivotType.LOW -> pivot.y > previous.y
-                }
+                val moreExtreme = if (pivot.type == PricePathVisionEngine.PivotType.HIGH)
+                    pivot.y < previous.y else pivot.y > previous.y
                 if (moreExtreme) result[result.lastIndex] = pivot
             }
         }
         return result
     }
 
+    /** Filters small swings while preserving alternating turning points. */
     private fun filterMajor(
         pivots: List<PricePathVisionEngine.Pivot>,
         minAmplitude: Double,
         minHorizontal: Int
     ): List<PricePathVisionEngine.Pivot> {
-        if (pivots.size < 2) return emptyList()
+        if (pivots.size < 3) return emptyList()
         val result = ArrayList<PricePathVisionEngine.Pivot>()
         result += pivots.first()
-        for (index in 1 until pivots.size) {
-            val candidate = pivots[index]
+        for (candidate in pivots.drop(1)) {
             val previous = result.last()
             val amplitude = abs(candidate.y - previous.y)
             val distance = candidate.x - previous.x
             if (amplitude >= minAmplitude && distance >= minHorizontal) {
                 result += candidate
             } else if (candidate.type == previous.type) {
-                val moreExtreme = if (candidate.type == PricePathVisionEngine.PivotType.HIGH) {
-                    candidate.y < previous.y
-                } else candidate.y > previous.y
+                val moreExtreme = if (candidate.type == PricePathVisionEngine.PivotType.HIGH)
+                    candidate.y < previous.y else candidate.y > previous.y
                 if (moreExtreme) result[result.lastIndex] = candidate
             }
         }
@@ -155,14 +192,11 @@ object PriceMovementEngine {
     }
 
     private fun labelSwings(pivots: List<PricePathVisionEngine.Pivot>): List<SwingPoint> {
-        val highs = ArrayList<Double>()
-        val lows = ArrayList<Double>()
+        var previousHigh: Double? = null
+        var previousLow: Double? = null
         return pivots.map { pivot ->
-            val previous = when (pivot.type) {
-                PricePathVisionEngine.PivotType.HIGH -> highs.lastOrNull()
-                PricePathVisionEngine.PivotType.LOW -> lows.lastOrNull()
-            }
-            // Screen y is inverted relative to price: a smaller y is a higher price.
+            val previous = if (pivot.type == PricePathVisionEngine.PivotType.HIGH)
+                previousHigh else previousLow
             val label = when {
                 previous == null -> if (pivot.type == PricePathVisionEngine.PivotType.HIGH) "H" else "L"
                 pivot.type == PricePathVisionEngine.PivotType.HIGH && pivot.y < previous -> "HH"
@@ -171,21 +205,21 @@ object PriceMovementEngine {
                 pivot.type == PricePathVisionEngine.PivotType.LOW && pivot.y < previous -> "LL"
                 else -> if (pivot.type == PricePathVisionEngine.PivotType.HIGH) "EH" else "EL"
             }
-            when (pivot.type) {
-                PricePathVisionEngine.PivotType.HIGH -> highs += pivot.y
-                PricePathVisionEngine.PivotType.LOW -> lows += pivot.y
-            }
+            if (pivot.type == PricePathVisionEngine.PivotType.HIGH) previousHigh = pivot.y
+            else previousLow = pivot.y
             SwingPoint(pivot.x, pivot.y, pivot.type, pivot.prominencePx, label)
         }
     }
 
-    private fun buildLegs(swings: List<SwingPoint>, minAmplitude: Double): List<MovementLeg> {
+    private fun buildLegs(swings: List<SwingPoint>): List<MovementLeg> {
         if (swings.size < 2) return emptyList()
         val amplitudes = (1 until swings.size).map { abs(swings[it].y - swings[it - 1].y) }
-        val medianAmplitude = amplitudes.sorted().let { it[it.size / 2] }.coerceAtLeast(1.0)
-        return (1 until swings.size).map { index ->
+        val baseline = median(amplitudes).coerceAtLeast(1.0)
+        val result = ArrayList<MovementLeg>()
+        for (index in 1 until swings.size) {
             val start = swings[index - 1]
             val end = swings[index]
+            val distance = (end.x - start.x).coerceAtLeast(1)
             val direction = if (end.y < start.y) Direction.UP else Direction.DOWN
             val role = when {
                 direction == Direction.UP && start.type == PricePathVisionEngine.PivotType.LOW -> LegRole.ADVANCE
@@ -193,16 +227,17 @@ object PriceMovementEngine {
                 else -> LegRole.RETRACEMENT
             }
             val amplitude = abs(end.y - start.y)
-            MovementLeg(
-                start = start,
-                end = end,
-                direction = direction,
-                role = role,
-                amplitudePx = amplitude,
-                horizontalDistancePx = end.x - start.x,
-                relativeStrength = (amplitude / medianAmplitude).coerceIn(0.0, 5.0)
+            val previousAdvance = result.lastOrNull { it.role == LegRole.ADVANCE }
+            val retracement = if (role == LegRole.RETRACEMENT && previousAdvance != null)
+                amplitude / previousAdvance.amplitudePx.coerceAtLeast(1.0) else null
+            result += MovementLeg(
+                start, end, direction, role, amplitude, distance,
+                (amplitude / baseline).coerceIn(0.0, 8.0),
+                amplitude / distance,
+                retracement
             )
-        }.filter { it.amplitudePx >= minAmplitude * 0.75 }
+        }
+        return result
     }
 
     private fun evaluateStructure(swings: List<SwingPoint>): StructureState {
@@ -220,17 +255,110 @@ object PriceMovementEngine {
         }
     }
 
+    /**
+     * Detects a visible path crossing a previously confirmed swing level after that swing.
+     * Since a pixel path has no candle bodies, this is a geometric break, not a candle-close BOS.
+     */
+    private fun detectStructureEvents(
+        points: List<PricePathVisionEngine.Point>,
+        swings: List<SwingPoint>,
+        structure: StructureState
+    ): List<StructureEvent> {
+        if (swings.size < 3) return emptyList()
+        val events = ArrayList<StructureEvent>()
+        val lastHigh = swings.lastOrNull { it.type == PricePathVisionEngine.PivotType.HIGH }
+        val lastLow = swings.lastOrNull { it.type == PricePathVisionEngine.PivotType.LOW }
+        val latestX = swings.last().x
+        if (lastHigh != null) {
+            val breakPoint = points.firstOrNull { it.x > lastHigh.x && it.y < lastHigh.y }
+            if (breakPoint != null && breakPoint.x >= latestX) {
+                val trendUp = structure == StructureState.HIGHER_SWINGS
+                events += StructureEvent(
+                    if (trendUp) EventType.BOS else EventType.CHOCH,
+                    Direction.UP, breakPoint.x, breakPoint.y, lastHigh.x, lastHigh.y
+                )
+            }
+        }
+        if (lastLow != null) {
+            val breakPoint = points.firstOrNull { it.x > lastLow.x && it.y > lastLow.y }
+            if (breakPoint != null && breakPoint.x >= latestX) {
+                val trendDown = structure == StructureState.LOWER_SWINGS
+                events += StructureEvent(
+                    if (trendDown) EventType.BOS else EventType.CHOCH,
+                    Direction.DOWN, breakPoint.x, breakPoint.y, lastLow.x, lastLow.y
+                )
+            }
+        }
+        return events
+    }
+
+    private fun assessWaves(legs: List<MovementLeg>): List<WaveAssessment> {
+        val impulses = ArrayList<MovementLeg>()
+        return legs.map { leg ->
+            val previous = impulses.lastOrNull { it.direction == leg.direction }
+            val weaker = previous != null &&
+                (leg.amplitudePx < previous.amplitudePx * 0.88 ||
+                    leg.speedPxPerBar < previous.speedPxPerBar * 0.82)
+            if (leg.role == LegRole.ADVANCE) impulses += leg
+            WaveAssessment(
+                leg.direction, leg.amplitudePx, leg.horizontalDistancePx,
+                leg.speedPxPerBar, leg.relativeStrength, leg.retracementRatio, weaker
+            )
+        }
+    }
+
+    private fun summarizeBehavior(
+        legs: List<MovementLeg>,
+        assessments: List<WaveAssessment>
+    ): BehaviorSummary {
+        val impulses = legs.filter { it.role == LegRole.ADVANCE }
+        if (impulses.size < 2) return BehaviorSummary(
+            BehaviorState.INSUFFICIENT, null, null, null, false,
+            "برای مقایسه قدرت موج‌های پیشرو، حداقل دو موج لازم است."
+        )
+        val latest = impulses.last()
+        val previous = impulses.dropLast(1).lastOrNull { it.direction == latest.direction }
+        val latestRetracement = legs.lastOrNull { it.role == LegRole.RETRACEMENT }?.retracementRatio
+        if (previous == null) return BehaviorSummary(
+            BehaviorState.INSUFFICIENT, latest.relativeStrength, null, latestRetracement, false,
+            "موج پیشروی قبلی در همین جهت برای مقایسه وجود ندارد."
+        )
+        val weaker = latest.amplitudePx < previous.amplitudePx * 0.88 ||
+            latest.speedPxPerBar < previous.speedPxPerBar * 0.82
+        val state = when {
+            weaker -> BehaviorState.WEAKENING
+            latest.amplitudePx > previous.amplitudePx * 1.12 &&
+                latest.speedPxPerBar > previous.speedPxPerBar * 1.08 -> BehaviorState.IMPROVING
+            else -> BehaviorState.BALANCED
+        }
+        val explanation = when (state) {
+            BehaviorState.WEAKENING -> "موج پیشروی اخیر نسبت به موج هم‌جهت قبلی از نظر دامنه یا سرعت ضعیف‌تر است."
+            BehaviorState.IMPROVING -> "موج پیشروی اخیر نسبت به موج هم‌جهت قبلی دامنه و سرعت بیشتری دارد."
+            else -> "قدرت موج اخیر تغییر معناداری نسبت به موج هم‌جهت قبلی نشان نمی‌دهد."
+        }
+        return BehaviorSummary(
+            state, latest.relativeStrength, previous.relativeStrength,
+            latestRetracement, weaker, explanation
+        )
+    }
+
+    private fun median(values: List<Double>): Double {
+        if (values.isEmpty()) return 0.0
+        val sorted = values.sorted()
+        return sorted[sorted.size / 2]
+    }
+
     private fun emptyResult(
         points: List<PricePathVisionEngine.Point>,
         reason: String
     ) = Result(
-        path = points,
-        swings = emptyList(),
-        legs = emptyList(),
-        lines = emptyList(),
-        markers = emptyList(),
-        structure = StructureState.INSUFFICIENT,
-        accepted = false,
-        reason = reason
+        path = points, swings = emptyList(), legs = emptyList(), lines = emptyList(),
+        markers = emptyList(), structure = StructureState.INSUFFICIENT,
+        events = emptyList(), waveAssessments = emptyList(),
+        behavior = BehaviorSummary(
+            BehaviorState.INSUFFICIENT, null, null, null, false,
+            "داده کافی برای تحلیل رفتار موج‌ها وجود ندارد."
+        ),
+        accepted = false, reason = reason
     )
 }
