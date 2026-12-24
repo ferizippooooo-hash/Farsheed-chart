@@ -116,7 +116,7 @@ object PriceMovementEngine {
 
         val swings = labelSwings(major)
         val structure = evaluateStructure(swings)
-        val legs = buildLegs(swings)
+        val legs = buildLegs(swings, structure)
         val events = detectStructureEvents(path.points, swings, structure)
         val assessments = assessWaves(legs)
         val behavior = summarizeBehavior(legs, assessments)
@@ -211,31 +211,49 @@ object PriceMovementEngine {
         }
     }
 
-    private fun buildLegs(swings: List<SwingPoint>): List<MovementLeg> {
+    /**
+     * Classifies each alternating leg against the prevailing swing structure.
+     * Pivot type alone cannot distinguish an impulse from a pullback: every
+     * LOW-to-HIGH leg is geometrically UP, including counter-trend rallies.
+     */
+    private fun buildLegs(
+        swings: List<SwingPoint>,
+        structure: StructureState
+    ): List<MovementLeg> {
         if (swings.size < 2) return emptyList()
         val amplitudes = (1 until swings.size).map { abs(swings[it].y - swings[it - 1].y) }
         val baseline = median(amplitudes).coerceAtLeast(1.0)
+
+        // Resolve mixed structures using the net displacement of the visible swing path.
+        // Image y grows downward, so a lower final y means price moved upward.
+        val prevailingDirection = when (structure) {
+            StructureState.HIGHER_SWINGS -> Direction.UP
+            StructureState.LOWER_SWINGS -> Direction.DOWN
+            StructureState.MIXED, StructureState.INSUFFICIENT ->
+                if (swings.last().y < swings.first().y) Direction.UP else Direction.DOWN
+        }
+
         val result = ArrayList<MovementLeg>()
+        var previousAdvanceAmplitude: Double? = null
         for (index in 1 until swings.size) {
             val start = swings[index - 1]
             val end = swings[index]
             val distance = (end.x - start.x).coerceAtLeast(1)
             val direction = if (end.y < start.y) Direction.UP else Direction.DOWN
-            val role = when {
-                direction == Direction.UP && start.type == PricePathVisionEngine.PivotType.LOW -> LegRole.ADVANCE
-                direction == Direction.DOWN && start.type == PricePathVisionEngine.PivotType.HIGH -> LegRole.ADVANCE
-                else -> LegRole.RETRACEMENT
-            }
+            val role = if (direction == prevailingDirection) LegRole.ADVANCE
+                else LegRole.RETRACEMENT
             val amplitude = abs(end.y - start.y)
-            val previousAdvance = result.lastOrNull { it.role == LegRole.ADVANCE }
-            val retracement = if (role == LegRole.RETRACEMENT && previousAdvance != null)
-                amplitude / previousAdvance.amplitudePx.coerceAtLeast(1.0) else null
+            val retracement = if (role == LegRole.RETRACEMENT && previousAdvanceAmplitude != null) {
+                amplitude / previousAdvanceAmplitude!!.coerceAtLeast(1.0)
+            } else null
+
             result += MovementLeg(
                 start, end, direction, role, amplitude, distance,
                 (amplitude / baseline).coerceIn(0.0, 8.0),
                 amplitude / distance,
                 retracement
             )
+            if (role == LegRole.ADVANCE) previousAdvanceAmplitude = amplitude
         }
         return result
     }
