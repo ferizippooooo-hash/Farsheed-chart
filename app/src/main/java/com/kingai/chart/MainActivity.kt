@@ -903,7 +903,7 @@ private fun GuardResultCard(report: ChartAnalysisResult, palette: Palette) {
     SectionCard(heading, guard.reason, palette, accent)
     SectionCard(
         "کیفیت تصویر و تشخیص کندل",
-        "خوانایی تخمینی تصویر: ${guard.qualityScore} از ۱۰۰  •  کیفیت تشخیص کندل: ${guard.candleDetectionScore} از ۱۰۰  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}  •  جهت نامشخص: ${guard.neutralCandles}\nاین امتیازها شاخص‌های تخمینی‌اند و تضمین‌کننده شمارش دقیق یا احتمال صحت تحلیل نیستند.",
+        "خوانایی تخمینی تصویر: ${guard.qualityScore} از ۱۰۰  •  کیفیت تشخیص کندل: ${guard.candleDetectionScore} از ۱۰۰  •  ${guard.detectedCandleCount} کندل  •  صعودی: ${guard.bullishCandles}  •  نزولی: ${guard.bearishCandles}  •  جهت نامشخص: ${guard.neutralCandles}\nاین امتیازها شاخص‌های تخمینی‌اند و تضمین‌کننده شمارش دقیق یا احتمال صحت تحلیل نیستند.",
         palette,
         accent
     )
