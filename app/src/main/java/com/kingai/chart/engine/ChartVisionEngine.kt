@@ -21,7 +21,8 @@ object ChartVisionEngine {
         val direction: CandleDirection,
         val bodyHeight: Int,
         val fullRange: Int,
-        val width: Int
+        val width: Int,
+        val confidence: Double
     )
 
     fun analyze(image: PixelImage): ChartAnalysisResult {
@@ -45,128 +46,24 @@ object ChartVisionEngine {
     }
 
     private fun extractCandles(image: PixelImage): List<CandidateCandle> {
-        val xStart = (image.width * 0.025).toInt().coerceAtLeast(1)
-        val xEnd = (image.width * 0.89).toInt().coerceAtMost(image.width - 1)
-        val yStart = (image.height * 0.13).toInt().coerceAtLeast(1)
-        val yEnd = (image.height * 0.79).toInt().coerceAtMost(image.height - 1)
-        val plotHeight = yEnd - yStart
-        if (xEnd <= xStart || plotHeight < 30) return emptyList()
-
-        val redByColumn = IntArray(image.width)
-        val greenByColumn = IntArray(image.width)
-        for (x in xStart until xEnd) {
-            var redCount = 0
-            var greenCount = 0
-            for (y in yStart until yEnd) {
-                val color = image.pixel(x, y)
-                when (candleColor(color)) {
-                    CandleDirection.BULLISH -> greenCount++
-                    CandleDirection.BEARISH -> redCount++
-                    CandleDirection.NEUTRAL -> Unit
-                }
-            }
-            redByColumn[x] = redCount
-            greenByColumn[x] = greenCount
-        }
-
-        val minColumnPixels = max(3, plotHeight / 260)
-        val active = BooleanArray(image.width)
-        val activity = IntArray(image.width)
-        for (x in xStart until xEnd) {
-            activity[x] = redByColumn[x] + greenByColumn[x]
-            active[x] = activity[x] >= minColumnPixels
-        }
-
-        val runs = mutableListOf<IntRange>()
-        var x = xStart
-        while (x < xEnd) {
-            if (!active[x]) {
-                x++
-                continue
-            }
-            val start = x
-            while (x + 1 < xEnd && active[x + 1]) x++
-            val end = x
-            splitWideRun(start, end, activity, runs)
-            x++
-        }
-
-        val candidates = ArrayList<CandidateCandle>(runs.size)
-        for (run in runs) {
-            val width = run.last - run.first + 1
-            if (width !in 2..12) continue
-
-            val rowHits = IntArray(plotHeight)
-            var totalRed = 0
-            var totalGreen = 0
-            var minY = yEnd
-            var maxY = yStart
-
-            for (cx in run) {
-                for (cy in yStart until yEnd) {
-                    when (candleColor(image.pixel(cx, cy))) {
-                        CandleDirection.BULLISH -> {
-                            totalGreen++
-                            rowHits[cy - yStart]++
-                            minY = min(minY, cy)
-                            maxY = max(maxY, cy)
-                        }
-                        CandleDirection.BEARISH -> {
-                            totalRed++
-                            rowHits[cy - yStart]++
-                            minY = min(minY, cy)
-                            maxY = max(maxY, cy)
-                        }
-                        CandleDirection.NEUTRAL -> Unit
-                    }
-                }
-            }
-
-            val fullRange = maxY - minY + 1
-            if (totalRed + totalGreen < minColumnPixels * width || fullRange !in 5..(plotHeight * 0.42).toInt()) continue
-
-            val bodyThreshold = max(2, ceil(width * 0.50).toInt())
-            var bodyTop = -1
-            var bodyBottom = -1
-            for (row in rowHits.indices) {
-                if (rowHits[row] >= bodyThreshold) {
-                    if (bodyTop < 0) bodyTop = row + yStart
-                    bodyBottom = row + yStart
-                }
-            }
-            if (bodyTop < 0 || bodyBottom < bodyTop) continue
-
-            val direction = when {
-                totalGreen > totalRed * 1.15 -> CandleDirection.BULLISH
-                totalRed > totalGreen * 1.15 -> CandleDirection.BEARISH
-                else -> CandleDirection.NEUTRAL
-            }
-            if (direction == CandleDirection.NEUTRAL) continue
-
-            val open: Double
-            val close: Double
-            if (direction == CandleDirection.BULLISH) {
-                close = -bodyTop.toDouble()
-                open = -bodyBottom.toDouble()
-            } else {
-                open = -bodyTop.toDouble()
-                close = -bodyBottom.toDouble()
-            }
-
-            // Screen y grows downward, so negating y gives a monotonically increasing price-like axis.
-            candidates += CandidateCandle(
-                x = (run.first + run.last) / 2,
-                open = open,
-                high = -minY.toDouble(),
-                low = -maxY.toDouble(),
-                close = close,
-                direction = direction,
-                bodyHeight = bodyBottom - bodyTop + 1,
-                fullRange = fullRange,
-                width = width
+        val detection = CandleVisionEngine.analyze(image)
+        return detection.candles.map { candle ->
+            val midpointY = (candle.highY + candle.lowY) / 2.0
+            val openY = candle.openY?.toDouble() ?: midpointY
+            val closeY = candle.closeY?.toDouble() ?: midpointY
+            CandidateCandle(
+                x = candle.centerX,
+                open = -openY,
+                high = -candle.highY.toDouble(),
+                low = -candle.lowY.toDouble(),
+                close = -closeY,
+                direction = candle.direction,
+                bodyHeight = candle.bodyHeightPx,
+                fullRange = candle.lowY - candle.highY + 1,
+                width = candle.right - candle.left + 1,
+                confidence = candle.confidence
             )
-        }
-        return candidates.sortedBy { it.x }
+        }.sortedBy { it.x }
     }
 
     private fun splitWideRun(start: Int, end: Int, activity: IntArray, output: MutableList<IntRange>) {
@@ -231,6 +128,17 @@ object ChartVisionEngine {
                 "چند شکل شبیه کندل دیده شد، اما تعداد یا وضوح آن‌ها برای تحلیل کافی نیست."
             }
             return ChartGuardResult(status, 0, reason, candles.size, bullish, bearish, neutral)
+        }
+
+        val meanDetectionConfidence = candles.map { it.confidence }.average()
+        val lowConfidenceFraction = candles.count { it.confidence < 0.50 }.toDouble() / candles.size
+        if (meanDetectionConfidence < 0.48 || lowConfidenceFraction > 0.55) {
+            return ChartGuardResult(
+                ChartGuardStatus.REJECTED_LOW_QUALITY,
+                (meanDetectionConfidence * 100).toInt().coerceIn(0, 100),
+                "تعداد قابل‌توجهی شکل کندلی دیده شد، اما جداسازی بدنه و سایه برای تحلیل قابل اتکا نیست. تصویر واضح‌تر یا بزرگ‌تری ارسال کن.",
+                candles.size, bullish, bearish, neutral
+            )
         }
 
         val centers = candles.map { it.x }

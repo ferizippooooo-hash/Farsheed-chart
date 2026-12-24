@@ -21,6 +21,8 @@ object CandleVisionEngine {
         val lowY: Int,
         val bodyTopY: Int?,
         val bodyBottomY: Int?,
+        val openY: Int?,
+        val closeY: Int?,
         val bodyHeightPx: Int,
         val upperWickPx: Int,
         val lowerWickPx: Int,
@@ -49,7 +51,8 @@ object CandleVisionEngine {
         if (image.width < 80 || image.height < 60) return empty
 
         val left = (image.width * 0.025).toInt().coerceAtLeast(1)
-        val right = (image.width * 0.96).toInt().coerceAtMost(image.width - 1)
+        // Keep the right-side price scale and labels outside candle segmentation.
+        val right = (image.width * 0.90).toInt().coerceAtMost(image.width - 1)
         val top = (image.height * 0.08).toInt().coerceAtLeast(1)
         val bottom = (image.height * 0.90).toInt().coerceAtMost(image.height - 1)
         val width = right - left
@@ -147,6 +150,16 @@ object CandleVisionEngine {
             val rawConfidence = (0.25 + density.coerceIn(0.0, 1.0) * 0.28 +
                 bodyEvidence * 0.25 + widthEvidence * 0.22).coerceIn(0.0, 1.0)
             val confidence = if (ambiguous) min(rawConfidence, 0.42) else rawConfidence
+            val openY = if (!bodySeparable) null else when (direction) {
+                CandleDirection.BULLISH -> top + bodyBottom
+                CandleDirection.BEARISH -> top + bodyTop
+                CandleDirection.NEUTRAL -> top + (bodyTop + bodyBottom) / 2
+            }
+            val closeY = if (!bodySeparable) null else when (direction) {
+                CandleDirection.BULLISH -> top + bodyTop
+                CandleDirection.BEARISH -> top + bodyBottom
+                CandleDirection.NEUTRAL -> top + (bodyTop + bodyBottom) / 2
+            }
 
             candles += Candle(
                 centerX = left + (run.first + run.last) / 2,
@@ -156,6 +169,8 @@ object CandleVisionEngine {
                 lowY = top + maxY,
                 bodyTopY = if (bodySeparable) top + bodyTop else null,
                 bodyBottomY = if (bodySeparable) top + bodyBottom else null,
+                openY = openY,
+                closeY = closeY,
                 bodyHeightPx = bodyHeight,
                 upperWickPx = upperWick,
                 lowerWickPx = lowerWick,

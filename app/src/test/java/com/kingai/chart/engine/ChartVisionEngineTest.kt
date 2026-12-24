@@ -19,6 +19,18 @@ class ChartVisionEngineTest {
     }
 
     @Test
+    fun recognizesCandlesWhenBullishColorShiftsTowardBlue() {
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(bullishColor = 0xFF4A9FEA.toInt())
+        )
+
+        assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
+        assertTrue(result.guard.detectedCandleCount >= 30)
+        assertTrue(result.guard.bullishCandles > 0)
+        assertTrue(result.guard.bearishCandles > 0)
+    }
+
+    @Test
     fun rejectsOrdinaryFlatImage() {
         val image = PixelImage(480, 300, IntArray(480 * 300) { 0xFF20252D.toInt() })
         val result = ChartVisionEngine.analyze(image)
@@ -66,7 +78,10 @@ class ChartVisionEngineTest {
         assertEquals(null, result.metrics)
     }
 
-    private fun syntheticCandlestickChart(): PixelImage {
+    private fun syntheticCandlestickChart(
+        bullishColor: Int = 0xFF26A69A.toInt(),
+        bearishColor: Int = 0xFFEF5350.toInt()
+    ): PixelImage {
         val width = 540
         val height = 320
         val pixels = IntArray(width * height) { 0xFF111923.toInt() }
@@ -82,7 +97,7 @@ class ChartVisionEngineTest {
             val high = max(open, close) + 2.2 + (i % 3) * 0.35
             val low = min(open, close) - 2.0 - (i % 4) * 0.25
             val bullish = close >= open
-            val color = if (bullish) 0xFF26A69A.toInt() else 0xFFEF5350.toInt()
+            val color = if (bullish) bullishColor else bearishColor
             val centerX = 29 + i * 9
             fun yFor(price: Double): Int = (222.0 - (price - 75.0) * 1.65).toInt().coerceIn(44, 245)
             val highY = yFor(high)
