@@ -154,7 +154,7 @@ object CandlePriceMapper {
         val high: Double,
         val low: Double,
         val close: Double?,
-        val direction: CandleVisionEngine.CandleDirection,
+        val direction: CandleDirection,
         val confidence: Double,
         val isDoji: Boolean,
         val isWeakBody: Boolean,

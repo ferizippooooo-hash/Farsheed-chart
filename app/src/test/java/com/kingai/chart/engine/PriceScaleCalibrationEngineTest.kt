@@ -102,12 +102,12 @@ class PriceScaleCalibrationEngineTest {
             PriceScaleCalibrationEngine.ScaleType.LINEAR
         )
         val bullish = candle(
-            direction = CandleVisionEngine.CandleDirection.BULLISH,
+            direction = CandleDirection.BULLISH,
             openY = 170,
             closeY = 130
         )
         val neutral = candle(
-            direction = CandleVisionEngine.CandleDirection.NEUTRAL,
+            direction = CandleDirection.NEUTRAL,
             openY = null,
             closeY = null
         )
@@ -136,7 +136,7 @@ class PriceScaleCalibrationEngineTest {
             PriceScaleCalibrationEngine.ScaleType.LINEAR
         )
         val doji = candle(
-            direction = CandleVisionEngine.CandleDirection.NEUTRAL,
+            direction = CandleDirection.NEUTRAL,
             openY = null,
             closeY = null,
             isDoji = true,
@@ -152,11 +152,11 @@ class PriceScaleCalibrationEngineTest {
     }
 
     private fun candle(
-        direction: CandleVisionEngine.CandleDirection,
+        direction: CandleDirection,
         openY: Int?,
         closeY: Int?,
         isDoji: Boolean = false,
-        ambiguous: Boolean = direction == CandleVisionEngine.CandleDirection.NEUTRAL
+        ambiguous: Boolean = direction == CandleDirection.NEUTRAL
     ) = CandleVisionEngine.Candle(
         centerX = 120,
         left = 116,
