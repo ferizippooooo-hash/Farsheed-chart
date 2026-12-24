@@ -32,6 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -444,6 +450,7 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<ChartAnalysisResult?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
+    var showFullScreen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک تصویر واضح از نمودار کندلی انتخاب کن. ابتدا اعتبار تصویر بررسی می‌شود.") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -520,10 +527,15 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             Image(
                 bitmap = it.asImageBitmap(),
                 contentDescription = "تصویر انتخاب‌شده برای بررسی",
-                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(16.dp)),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(16.dp))
+                    .clickable { showFullScreen = true },
                 contentScale = ContentScale.Fit
             )
             Text("ابعاد پردازش: ${it.width} × ${it.height} پیکسل", color = palette.muted, fontSize = 11.sp)
+        }
+
+        if (showFullScreen) {
+            bitmap?.let { ZoomableImageDialog(it) { showFullScreen = false } }
         }
 
         result?.let { report ->
@@ -583,6 +595,47 @@ private fun decodeImageForAnalysis(
     )
     if (scaled !== decoded) decoded.recycle()
     return scaled
+}
+
+@Composable
+private fun ZoomableImageDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
+    var scale by remember(bitmap) { mutableFloatStateOf(1f) }
+    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "تصویر بزرگ‌شده نمودار",
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(bitmap) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            offset = if (scale <= 1f) Offset.Zero else offset + pan
+                        }
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+                contentScale = ContentScale.Fit
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+            ) { Text("بستن", color = Color.White) }
+            Text(
+                "بزرگ‌نمایی با دو انگشت و جابه‌جایی با کشیدن تصویر",
+                color = Color.White.copy(alpha = 0.75f),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -647,6 +700,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
+    var showFullScreen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا ساختار بازار بررسی شود.") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -723,6 +777,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                 Modifier.fillMaxWidth()
                     .aspectRatio(image.width.toFloat() / image.height.toFloat())
                     .clip(RoundedCornerShape(14.dp))
+                    .clickable { showFullScreen = true }
             ) {
                 Image(
                     bitmap = image.asImageBitmap(),
@@ -800,7 +855,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                     }
                 }
             }
-            Text("تصویر اصلی با لایه ترسیم ساختار؛ مختصات ترسیم از همان تصویر گرفته شده‌اند.", color = palette.muted, fontSize = 11.sp)
+            if (showFullScreen) ZoomableImageDialog(image) { showFullScreen = false }
+            Text("برای مشاهده جزئیات، تصویر را لمس کن و با دو انگشت بزرگ‌نمایی کن.", color = palette.muted, fontSize = 11.sp)
         }
 
         Text(status, color = palette.muted, fontSize = 12.sp)
