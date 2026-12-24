@@ -12,8 +12,6 @@ import kotlin.math.abs
 internal object CandleShapeKnowledge {
     enum class Label { DOJI, VERY_SMALL_BODY, SMALL_BODY, MEDIUM_BODY, LARGE_BODY, UNRESOLVED }
 
-    enum class WickProfile { NO_LONG_WICK, LONG_UPPER, LONG_LOWER, LONG_BOTH, UNRESOLVED }
-
     data class Features(
         val bodyToRange: Double,
         val upperWickToRange: Double,
@@ -70,22 +68,22 @@ internal object CandleShapeKnowledge {
         bodyToRange: Double,
         upperWickToRange: Double,
         lowerWickToRange: Double
-    ): WickProfile {
+    ): CandleWickProfile {
         val values = listOf(bodyToRange, upperWickToRange, lowerWickToRange)
         if (values.any { !it.isFinite() || it < 0.0 } ||
             bodyToRange > 1.0 ||
             upperWickToRange + bodyToRange + lowerWickToRange > 1.25
-        ) return WickProfile.UNRESOLVED
+        ) return CandleWickProfile.UNRESOLVED
 
         val longUpper = upperWickToRange >= 0.30 &&
             upperWickToRange >= bodyToRange * 0.80
         val longLower = lowerWickToRange >= 0.30 &&
             lowerWickToRange >= bodyToRange * 0.80
         return when {
-            longUpper && longLower -> WickProfile.LONG_BOTH
-            longUpper -> WickProfile.LONG_UPPER
-            longLower -> WickProfile.LONG_LOWER
-            else -> WickProfile.NO_LONG_WICK
+            longUpper && longLower -> CandleWickProfile.LONG_BOTH
+            longUpper -> CandleWickProfile.LONG_UPPER
+            longLower -> CandleWickProfile.LONG_LOWER
+            else -> CandleWickProfile.NO_LONG_WICK
         }
     }
 
