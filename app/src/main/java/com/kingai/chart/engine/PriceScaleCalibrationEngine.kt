@@ -38,7 +38,9 @@ object PriceScaleCalibrationEngine {
                 ScaleType.LOGARITHMIC -> exp(a * y + b)
                 null -> return null
             }
-            return value.takeIf { it.isFinite() && it > 0.0 }
+            return value.takeIf {
+                it.isFinite() && (scaleType == ScaleType.LINEAR || it > 0.0)
+            }
         }
     }
 
@@ -54,7 +56,7 @@ object PriceScaleCalibrationEngine {
         requestedScale: ScaleType? = null
     ): Calibration {
         val sorted = ticks
-            .filter { it.y.isFinite() && it.price.isFinite() && it.price > 0.0 }
+            .filter { it.y.isFinite() && it.price.isFinite() }
             .distinctBy { it.y }
             .sortedBy { it.y }
 
@@ -65,19 +67,28 @@ object PriceScaleCalibrationEngine {
         if (sorted.last().price >= sorted.first().price) {
             return invalid(Status.INVALID_TICKS, sorted.size)
         }
-        if (requestedScale == null && sorted.size < 3) {
+        val logarithmicPossible = sorted.all { it.price > 0.0 }
+        if (requestedScale == ScaleType.LOGARITHMIC && !logarithmicPossible) {
+            return invalid(Status.INVALID_TICKS, sorted.size)
+        }
+        if (requestedScale == null && logarithmicPossible && sorted.size < 3) {
             return invalid(Status.AMBIGUOUS_SCALE, sorted.size)
         }
 
         val linear = fit(sorted, ScaleType.LINEAR)
-        val logarithmic = fit(sorted, ScaleType.LOGARITHMIC)
+        val logarithmic = if (logarithmicPossible) fit(sorted, ScaleType.LOGARITHMIC) else null
         val chosen = when (requestedScale) {
             ScaleType.LINEAR -> linear
-            ScaleType.LOGARITHMIC -> logarithmic
-            null -> when {
-                linear.normalizedError + 0.015 < logarithmic.normalizedError -> linear
-                logarithmic.normalizedError + 0.015 < linear.normalizedError -> logarithmic
-                else -> return invalid(Status.AMBIGUOUS_SCALE, sorted.size)
+            ScaleType.LOGARITHMIC -> logarithmic ?: return invalid(Status.INVALID_TICKS, sorted.size)
+            null -> if (!logarithmicPossible) {
+                linear
+            } else {
+                val logFit = logarithmic ?: return invalid(Status.INVALID_TICKS, sorted.size)
+                when {
+                    linear.normalizedError + 0.015 < logFit.normalizedError -> linear
+                    logFit.normalizedError + 0.015 < linear.normalizedError -> logFit
+                    else -> return invalid(Status.AMBIGUOUS_SCALE, sorted.size)
+                }
             }
         }
 
@@ -145,6 +156,9 @@ object CandlePriceMapper {
         val close: Double?,
         val direction: CandleVisionEngine.CandleDirection,
         val confidence: Double,
+        val isDoji: Boolean,
+        val isWeakBody: Boolean,
+        val geometryAmbiguous: Boolean,
         val usableForIndicators: Boolean
     )
 
@@ -157,9 +171,15 @@ object CandlePriceMapper {
             val high = calibration.priceAt(candle.highY.toDouble()) ?: return@mapNotNull null
             val low = calibration.priceAt(candle.lowY.toDouble()) ?: return@mapNotNull null
             if (high <= low) return@mapNotNull null
+            val dojiBodyCenterY = if (candle.isDoji && candle.bodyTopY != null && candle.bodyBottomY != null) {
+                (candle.bodyTopY + candle.bodyBottomY) / 2.0
+            } else null
             val open = candle.openY?.let { calibration.priceAt(it.toDouble()) }
+                ?: dojiBodyCenterY?.let { calibration.priceAt(it) }
             val close = candle.closeY?.let { calibration.priceAt(it.toDouble()) }
-            val usable = open != null && close != null && !candle.geometryAmbiguous
+                ?: dojiBodyCenterY?.let { calibration.priceAt(it) }
+            val confidence = (candle.confidence * calibration.fitQuality).coerceIn(0.0, 1.0)
+            val usable = close != null && !candle.geometryAmbiguous && confidence >= 0.50
             CalibratedCandle(
                 centerX = candle.centerX,
                 open = open,
@@ -167,7 +187,10 @@ object CandlePriceMapper {
                 low = low,
                 close = close,
                 direction = candle.direction,
-                confidence = (candle.confidence * calibration.fitQuality).coerceIn(0.0, 1.0),
+                confidence = confidence,
+                isDoji = candle.isDoji,
+                isWeakBody = candle.isWeakBody,
+                geometryAmbiguous = candle.geometryAmbiguous,
                 usableForIndicators = usable
             )
         }

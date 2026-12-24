@@ -64,6 +64,21 @@ class PriceScaleCalibrationEngineTest {
     }
 
     @Test
+    fun supportsNegativeLinearPricesForMarketsThatCanTradeBelowZero() {
+        val result = PriceScaleCalibrationEngine.calibrate(
+            listOf(
+                PriceScaleCalibrationEngine.AxisTick(100.0, 20.0),
+                PriceScaleCalibrationEngine.AxisTick(200.0, 0.0),
+                PriceScaleCalibrationEngine.AxisTick(300.0, -20.0)
+            )
+        )
+
+        assertEquals(PriceScaleCalibrationEngine.Status.ACCEPTED, result.status)
+        assertEquals(PriceScaleCalibrationEngine.ScaleType.LINEAR, result.scaleType)
+        assertEquals(10.0, result.priceAt(150.0)!!, 0.001)
+    }
+
+    @Test
     fun rejectsNonMonotonicAxisTicks() {
         val result = PriceScaleCalibrationEngine.calibrate(
             listOf(
@@ -110,10 +125,38 @@ class PriceScaleCalibrationEngineTest {
         assertFalse(mapped[1].usableForIndicators)
     }
 
+    @Test
+    fun mapsDojiCloseFromBodyCenterWithoutInventingDirection() {
+        val calibration = PriceScaleCalibrationEngine.calibrate(
+            listOf(
+                PriceScaleCalibrationEngine.AxisTick(100.0, 1000.0),
+                PriceScaleCalibrationEngine.AxisTick(200.0, 900.0),
+                PriceScaleCalibrationEngine.AxisTick(300.0, 800.0)
+            ),
+            PriceScaleCalibrationEngine.ScaleType.LINEAR
+        )
+        val doji = candle(
+            direction = CandleVisionEngine.CandleDirection.NEUTRAL,
+            openY = null,
+            closeY = null,
+            isDoji = true,
+            ambiguous = false
+        )
+
+        val mapped = CandlePriceMapper.map(listOf(doji), calibration).single()
+
+        assertEquals(950.0, mapped.close!!, 0.001)
+        assertEquals(mapped.open!!, mapped.close!!, 0.001)
+        assertTrue(mapped.isDoji)
+        assertTrue(mapped.usableForIndicators)
+    }
+
     private fun candle(
         direction: CandleVisionEngine.CandleDirection,
         openY: Int?,
-        closeY: Int?
+        closeY: Int?,
+        isDoji: Boolean = false,
+        ambiguous: Boolean = direction == CandleVisionEngine.CandleDirection.NEUTRAL
     ) = CandleVisionEngine.Candle(
         centerX = 120,
         left = 116,
@@ -129,8 +172,8 @@ class PriceScaleCalibrationEngineTest {
         lowerWickPx = 30,
         direction = direction,
         confidence = 0.9,
-        isDoji = false,
+        isDoji = isDoji,
         isWeakBody = false,
-        geometryAmbiguous = direction == CandleVisionEngine.CandleDirection.NEUTRAL
+        geometryAmbiguous = ambiguous
     )
 }
