@@ -69,6 +69,7 @@ import com.kingai.chart.engine.PixelImage
 import com.kingai.chart.engine.TechnicalMetrics
 import com.kingai.chart.engine.TrendBias
 import com.kingai.chart.engine.PriceMovementEngine
+import com.kingai.chart.engine.PricePathVisionEngine
 
 private const val PREFS = "chartroo_preferences"
 private const val KEY_THEME = "theme"
