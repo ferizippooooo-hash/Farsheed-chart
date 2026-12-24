@@ -32,8 +32,11 @@ object ChartVisionEngine {
         val guard = evaluateGuard(image, extracted)
         if (!guard.accepted) return ChartAnalysisResult(guard)
 
+        // Neutral candles are retained for analysis only when their body is
+        // geometrically confirmed as a doji. A merely small neutral body has no
+        // reliable direction and must not be promoted into the directional price path.
         val analysisCandidates = extracted.filter {
-            it.direction != CandleDirection.NEUTRAL || it.isDoji || it.isWeakBody
+            it.direction != CandleDirection.NEUTRAL || it.isDoji
         }
         if (analysisCandidates.size < 8) return ChartAnalysisResult(guard)
         val candles = analysisCandidates.map {
