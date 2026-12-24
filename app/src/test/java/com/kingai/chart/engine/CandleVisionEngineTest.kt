@@ -8,6 +8,23 @@ import kotlin.math.min
 
 class CandleVisionEngineTest {
     @Test
+    fun estimatesPlotBoundsFromGridInsteadOfFixedImagePercentages() {
+        val image = chartImage(
+            count = 24,
+            colorFor = { if (it % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt() },
+            bodyHeightFor = { 4 }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertTrue("Plot should begin before the first candle", result.plotLeft < 18)
+        assertTrue("Plot should include the last candle", result.plotRight > 18 + 23 * 14)
+        assertTrue("Plot should include the upper grid margin", result.plotTop < 55)
+        assertTrue("Plot should include the lower grid margin", result.plotBottom > 235)
+        assertEquals(24, result.candles.size)
+    }
+
+    @Test
     fun countsCandlesWhenBullishColorIsShiftedTowardBlue() {
         val image = chartImage(
             count = 32,
