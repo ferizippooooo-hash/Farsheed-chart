@@ -20,6 +20,18 @@ class ChartVisionEngineTest {
     }
 
     @Test
+    fun acceptsNineLargeCandlesIncludingOneDoji() {
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(candleCount = 9, dojiIndices = setOf(4))
+        )
+
+        assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
+        assertEquals(9, result.guard.detectedCandleCount)
+        assertNotNull(result.metrics)
+        assertTrue(result.metrics?.candles?.any { it.direction == CandleDirection.NEUTRAL } == true)
+    }
+
+    @Test
     fun recognizesCandlesWhenBullishColorShiftsTowardBlue() {
         val result = ChartVisionEngine.analyze(
             syntheticCandlestickChart(bullishColor = 0xFF4A9FEA.toInt())
@@ -122,7 +134,8 @@ class ChartVisionEngineTest {
         bodyWidth: Int = 5,
         neutralCandleIndices: Set<Int> = emptySet(),
         dojiIndices: Set<Int> = emptySet(),
-        wickless: Boolean = false
+        wickless: Boolean = false,
+        candleCount: Int = 46
     ): PixelImage {
         val width = 540
         val height = 320
@@ -133,7 +146,7 @@ class ChartVisionEngineTest {
         }
 
         var previousClose = 84.0
-        for (i in 0 until 46) {
+        for (i in 0 until candleCount) {
             val open = if (i == 0) 83.0 else previousClose
             val close = if (i in dojiIndices) open
                 else open + if (i % 5 == 0) -1.35 else 1.55 + (i % 3) * 0.12
