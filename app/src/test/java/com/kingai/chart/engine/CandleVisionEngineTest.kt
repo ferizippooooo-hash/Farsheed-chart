@@ -107,6 +107,43 @@ class CandleVisionEngineTest {
     }
 
     @Test
+    fun recognizesWhiteCandlesOnDarkMonochromeTheme() {
+        val image = chartImage(
+            count = 24,
+            colorFor = { 0xFFF4F4F4.toInt() },
+            bodyHeightFor = { if (it % 5 == 0) 1 else 4 }
+        )
+        val result = CandleVisionEngine.analyze(image)
+        assertEquals(24, result.candles.size)
+        assertTrue(result.candles.all { it.direction == CandleDirection.NEUTRAL })
+    }
+
+    @Test
+    fun recognizesBlackCandlesOnLightMonochromeTheme() {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFFFAFAFA.toInt() }
+        val grid = 0xFFE6E6E6.toInt()
+        for (y in listOf(55, 100, 145, 190, 235)) {
+            for (x in 8 until width - 8) pixels[y * width + x] = grid
+        }
+        for (index in 0 until 24) {
+            val center = 18 + index * 14
+            val top = 72 + (index % 5) * 4
+            val bottom = top + 44 + (index % 4) * 2
+            val bodyTop = top + 15
+            val bodyBottom = bodyTop + 4
+            for (y in top..bottom) pixels[y * width + center] = 0xFF202020.toInt()
+            for (x in center - 2..center + 2) {
+                for (y in bodyTop..bodyBottom) pixels[y * width + x] = 0xFF202020.toInt()
+            }
+        }
+        val result = CandleVisionEngine.analyze(PixelImage(width, height, pixels))
+        assertEquals(24, result.candles.size)
+        assertTrue(result.candles.all { it.direction == CandleDirection.NEUTRAL })
+    }
+
+    @Test
     fun retainsThinBodiesNearTopMiddleAndBottomOfLongWickRange() {
         val image = chartImage(
             count = 18,
