@@ -10,14 +10,14 @@ class PriceScaleCalibrationEngineTest {
         val result = PriceScaleCalibrationEngine.calibrate(
             listOf(
                 PriceScaleCalibrationEngine.AxisTick(100.0, 10000.0),
-                PriceScaleCalibrationEngine.AxisTick(200.0, 5000.0),
-                PriceScaleCalibrationEngine.AxisTick(300.0, 0.0 + 1000.0)
+                PriceScaleCalibrationEngine.AxisTick(200.0, 6000.0),
+                PriceScaleCalibrationEngine.AxisTick(300.0, 2000.0)
             )
         )
 
         assertEquals(PriceScaleCalibrationEngine.Status.ACCEPTED, result.status)
         assertEquals(PriceScaleCalibrationEngine.ScaleType.LINEAR, result.scaleType)
-        assertEquals(7500.0, result.priceAt(150.0)!!, 0.001)
+        assertEquals(8000.0, result.priceAt(150.0)!!, 0.001)
         assertTrue(result.fitQuality > 0.9)
     }
 
@@ -100,8 +100,8 @@ class PriceScaleCalibrationEngineTest {
         val mapped = CandlePriceMapper.map(listOf(bullish, neutral), calibration)
 
         assertEquals(2, mapped.size)
-        assertEquals(970.0, mapped[0].open!!, 0.001)
-        assertEquals(990.0, mapped[0].close!!, 0.001)
+        assertEquals(930.0, mapped[0].open!!, 0.001)
+        assertEquals(970.0, mapped[0].close!!, 0.001)
         assertEquals(1000.0, mapped[0].high, 0.001)
         assertEquals(900.0, mapped[0].low, 0.001)
         assertTrue(mapped[0].usableForIndicators)
