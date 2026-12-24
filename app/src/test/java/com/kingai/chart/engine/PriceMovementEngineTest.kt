@@ -211,11 +211,11 @@ class PriceMovementEngineTest {
         assertTrue(result.accepted)
     }
 
-    private fun syntheticCandlestickImage(ambiguousCandleIndices: Set<Int> = emptySet()): PixelImage {
+    private fun syntheticCandlestickImage(ambiguousCandleIndices: Set<Int> = emptySet(), candleCount: Int = 36): PixelImage {
         val width = 520
         val height = 280
         val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
-        for (i in 0 until 36) {
+        for (i in 0 until candleCount) {
             val phase = i % 10
             val highY = 100 + minOf(phase, 10 - phase) * 5
             val lowY = 180 + (5 - kotlin.math.abs(phase - 5)) * 5
@@ -238,6 +238,16 @@ class PriceMovementEngineTest {
             }
         }
         return PixelImage(width, height, pixels)
+    }
+
+    @Test
+    fun recognizesNineReadableCandlesWithoutRequiringThirtyMinuteTimeframe() {
+        val image = syntheticCandlestickImage(candleCount = 9)
+        val detection = CandleVisionEngine.analyze(image)
+        assertTrue("Expected at least eight readable candles, got ${detection.candles.size}", detection.candles.size >= 8)
+
+        val result = PriceMovementEngine.analyze(image)
+        assertFalse("A nine-candle chart must not be rejected by the old twelve-candle zoom gate", result.reason.contains("زوم"))
     }
 
     @Test
