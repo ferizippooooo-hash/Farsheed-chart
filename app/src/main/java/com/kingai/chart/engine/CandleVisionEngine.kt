@@ -363,8 +363,28 @@ object CandleVisionEngine {
             return
         }
 
-        // Preserve a wider unresolved shape as one low-confidence candidate; never
-        // silently discard it or pretend that its body and wick were separated.
-        if (runWidth <= 20) output += start..end
+        // A thin overlay (for example a moving average) can keep every column active
+        // between candles. Once a broad run has been examined for distinct candle peaks,
+        // trim overlay-only columns whose activity is no stronger than the run baseline.
+        // This restores the candle's actual horizontal footprint before body geometry is
+        // measured, rather than treating the entire bridged run as one oversized candle.
+        if (runWidth <= 20) {
+            val coreColumns = (start..end).filter { activity[it] > baselineActivity }
+            if (coreColumns.isEmpty()) {
+                // Preserve unresolved geometry instead of silently dropping a candidate.
+                output += start..end
+            } else {
+                var groupStart = coreColumns.first()
+                var previous = groupStart
+                for (column in coreColumns.drop(1)) {
+                    if (column > previous + 1) {
+                        output += groupStart..previous
+                        groupStart = column
+                    }
+                    previous = column
+                }
+                output += groupStart..previous
+            }
+        }
     }
 }
