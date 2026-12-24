@@ -31,6 +31,27 @@ class ChartVisionEngineTest {
         assertTrue(result.metrics?.candles?.any { it.direction == CandleDirection.NEUTRAL } == true)
     }
 
+
+    @Test
+    fun recognizesChartWithAtLeastNinetyFivePercentDojiAndWeakBodies() {
+        val weakBodyIndices = (0 until 40).filter { it >= 20 }.toSet()
+        val dojiIndices = (0 until 40).filter { it < 20 }.toSet()
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(
+                candleCount = 40,
+                dojiIndices = dojiIndices,
+                weakBodyIndices = weakBodyIndices
+            )
+        )
+
+        assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
+        assertEquals(40, result.guard.detectedCandleCount)
+        assertEquals(40, result.metrics?.candles?.size)
+        assertTrue(result.metrics?.candles?.count {
+            it.direction == CandleDirection.NEUTRAL
+        } ?: 0 >= 20)
+    }
+
     @Test
     fun recognizesCandlesWhenBullishColorShiftsTowardBlue() {
         val result = ChartVisionEngine.analyze(
@@ -134,6 +155,7 @@ class ChartVisionEngineTest {
         bodyWidth: Int = 5,
         neutralCandleIndices: Set<Int> = emptySet(),
         dojiIndices: Set<Int> = emptySet(),
+        weakBodyIndices: Set<Int> = emptySet(),
         wickless: Boolean = false,
         candleCount: Int = 46
     ): PixelImage {
@@ -170,7 +192,7 @@ class ChartVisionEngineTest {
             val bodyLeft = centerX - bodyWidth / 2
             val bodyRight = bodyLeft + bodyWidth - 1
             val drawnBodyTop = if (wickless) highY else bodyTop
-            val drawnBodyBottom = if (wickless) lowY else if (i in dojiIndices) bodyTop else max(bodyTop + 1, bodyBottom)
+            val drawnBodyBottom = if (wickless) lowY else if (i in dojiIndices || i in weakBodyIndices) bodyTop else max(bodyTop + 1, bodyBottom)
             for (x in bodyLeft..bodyRight) {
                 for (y in drawnBodyTop..drawnBodyBottom) pixels[y * width + x] = color
             }
