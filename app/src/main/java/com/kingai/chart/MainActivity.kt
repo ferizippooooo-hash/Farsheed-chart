@@ -501,8 +501,8 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             palette.tertiary
         )
         SectionCard(
-            "موتور CHARTROO IMAGE GUARD",
-            "اول بررسی می‌کنیم تصویر واقعاً الگوی یک نمودار کندلی قابل پشتیبانی دارد یا نه. تصاویر نامعتبر یا کم‌کیفیت وارد تحلیل نمی‌شوند.",
+            "بررسی اعتبار تصویر",
+            "ابتدا بررسی می‌کنیم تصویر برای تحلیل نمودار مناسب و خواناست. اگر اطلاعات کافی نباشد، از ارائه نتیجه نامطمئن خودداری می‌کنیم.",
             palette
         )
         Button(
@@ -620,7 +620,7 @@ private fun TechnicalReport(metrics: TechnicalMetrics, palette: Palette) {
     } ?: "برای محاسبه ADX کندل‌های بیشتری لازم است"
     val atrText = metrics.relativeAtrPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "داده کافی نیست"
 
-    SectionCard("برداشت کلی موتور", metrics.explanation, palette, biasColor)
+    SectionCard("برداشت کلی بازار", metrics.explanation, palette, biasColor)
     SectionCard("ساختار بازار", "${metrics.structureLabel}\n${metrics.structureDetail}", palette, palette.secondary)
     SectionCard("هم‌جهتی میانگین‌ها", metrics.movingAverageLabel, palette, palette.accent)
     SectionCard("RSI (۱۴) استخراج‌شده", "$rsiText\n${metrics.momentumLabel}", palette, palette.accent)
@@ -647,7 +647,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("یک تصویر از نمودار انتخاب کن؛ استخراج مسیر به سبز یا قرمز بودن کندل‌ها وابسته نیست.") }
+    var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا ساختار بازار بررسی شود.") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -701,8 +701,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
 
     PageFrame("ساختار بازار", palette, onBack) {
         SectionCard(
-            "موتور مستقل مسیر قیمت",
-            "موتور تلاش می‌کند مسیر قابل مشاهده قیمت را از پیکسل‌های تصویر استخراج کند؛ به رنگ سبز/قرمز، نماد یا تایم‌فریم وابسته نیست، اما نمودارهای شلوغ یا کم‌وضوح ممکن است قابل استخراج مطمئن نباشند.",
+            "راهنمای بخش ساختار بازار",
+            "تصویر نمودار را ارسال کن تا سقف‌ها، کف‌ها، نواحی حمایت و مقاومت و تغییرات ساختار بررسی شوند. نمودارهای کندلی و خطی قابل بررسی‌اند؛ تصاویر شلوغ یا کم‌وضوح ممکن است نتیجه قابل اتکا ندهند.",
             palette
         )
         Button(
@@ -713,7 +713,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
 
         if (isAnalyzing) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
-            Text("در حال تحلیل هندسی مسیر قیمت...", color = palette.muted, fontSize = 12.sp)
+            Text("در حال بررسی ساختار بازار...", color = palette.muted, fontSize = 12.sp)
         }
 
         val image = bitmap
