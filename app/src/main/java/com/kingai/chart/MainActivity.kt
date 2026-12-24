@@ -459,9 +459,16 @@ private val CHART_TIMEFRAMES = listOf(
     ChartTimeframe("5m", 5),
     ChartTimeframe("15m", 15),
     ChartTimeframe("30m", 30),
+    ChartTimeframe("45m", 45),
     ChartTimeframe("1h", 60),
+    ChartTimeframe("2h", 120),
+    ChartTimeframe("3h", 180),
     ChartTimeframe("4h", 240),
-    ChartTimeframe("1D", 1440)
+    ChartTimeframe("6h", 360),
+    ChartTimeframe("12h", 720),
+    ChartTimeframe("1D", 1440),
+    ChartTimeframe("1W", 10080),
+    ChartTimeframe("1M", 43200)
 )
 
 @Composable
@@ -503,9 +510,9 @@ private fun ChartTimeframePicker(
                 if (it.minutes < minimumMinutes) {
                     "این بخش فقط از تایم‌فریم $minimumLabel به بالا پشتیبانی می‌کند."
                 } else {
-                    "تایم‌فریم انتخابی باید با نوشته واضح روی خود تصویر مطابقت داشته باشد."
+                    "تایم‌فریم را مطابق نوشته واضح روی تصویر انتخاب کن؛ بررسی تطابق آن بر عهده خودت است."
                 }
-            } ?: "تایم‌فریم را از روی نوشته نمودار انتخاب کن؛ اگر مشخص یا خوانا نیست، تصویر دیگری بفرست.",
+            } ?: "تایم‌فریم را از روی نوشته نمودار انتخاب کن؛ اگر مشخص یا خوانا نیست، تصویر دیگری بفرست. انتخاب و تطبیق آن با کاربر است.",
             color = if (selectedOption != null && selectedOption.minutes < minimumMinutes) palette.secondary else palette.muted,
             fontSize = 11.sp
         )
@@ -1047,7 +1054,11 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         zoomBitmap = if (report != null && report.accepted) {
-                            renderMarketStructureBitmap(image, report, image.width, image.height)
+                            try {
+                                renderMarketStructureBitmap(image, report, image.width, image.height)
+                            } catch (_: OutOfMemoryError) {
+                                image
+                            }
                         } else image
                         showFullScreen = true
                     }
