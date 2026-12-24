@@ -1002,7 +1002,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                 bitmap = loaded
                 analysis = result
                 status = if (result.accepted) {
-                    "استخراج مسیر انجام شد. خطوط و نقاط روی تصویر اصلی قرار گرفته‌اند."
+                    "بررسی ساختار انجام شد. نشانه‌ها و نواحی روی تصویر اصلی مشخص شده‌اند."
                 } else {
                     result.reason
                 }
@@ -1245,7 +1245,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             )
             if (report.events.isNotEmpty()) {
                 SectionCard(
-                    "رویدادهای هندسی ساختار",
+                    "رویدادهای ساختار بازار",
                     report.events.joinToString("\n") { event ->
                         val direction = if (event.direction == PriceMovementEngine.Direction.UP) "صعودی" else "نزولی"
                         "${when (event.type) { PriceMovementEngine.EventType.BOS -> "BOS"; PriceMovementEngine.EventType.CHOCH -> "CHoCH"; PriceMovementEngine.EventType.FAILED_BREAKOUT -> "شکست ناموفق" }} $direction"
@@ -1258,7 +1258,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             }
             SectionCard(
                 "کیفیت و محدودیت",
-                "نقاط مسیر استخراج‌شده: ${report.path.size} | موج‌های تفکیک‌شده: ${report.legs.size}. این نسخه تحلیل هندسی پیکسل‌هاست؛ BOS/CHoCH فقط عبور مسیر تصویری از سطح ساختاری را نشان می‌دهد و تأیید بسته‌شدن بدنه کندل نیست. از این تصویر به‌تنهایی نمی‌توان حجم، جریان سفارش یا جذب سفارش را اثبات کرد. خطوط، نوشته‌ها و اندیکاتورها هم ممکن است بر استخراج اثر بگذارند؛ در صورت ناکافی‌بودن شواهد، نتیجه معتبر اعلام نمی‌شود.",
+                "نقاط بررسی‌شده: ${report.path.size} | موج‌های تفکیک‌شده: ${report.legs.size}. رویدادهای BOS/CHoCH عبور قابل مشاهده قیمت از سطح ساختاری را نشان می‌دهند و به‌تنهایی تأیید بسته‌شدن کندل نیستند. از تصویر به‌تنهایی نمی‌توان حجم، جریان سفارش یا جذب سفارش را اثبات کرد. خطوط، نوشته‌ها و اندیکاتورها ممکن است بر نتیجه اثر بگذارند؛ اگر شواهد کافی نباشد، نتیجه معتبر اعلام نمی‌شود.",
                 palette,
                 Color(0xFFFFB45C)
             )
