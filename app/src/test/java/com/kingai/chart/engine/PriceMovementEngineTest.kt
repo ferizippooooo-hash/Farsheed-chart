@@ -224,6 +224,44 @@ class PriceMovementEngineTest {
         return PixelImage(width, height, pixels)
     }
 
+    @Test
+    fun keepsLineChartFallbackWhenNoReliableCandlesArePresent() {
+        val result = PriceMovementEngine.analyze(syntheticLineChart())
+
+        assertTrue(result.accepted)
+        assertTrue(result.path.size > 100)
+        assertTrue(result.swings.size >= 4)
+    }
+
+    private fun syntheticLineChart(): PixelImage {
+        val width = 520
+        val height = 300
+        val background = 0xFF151B24.toInt()
+        val grid = 0xFF303846.toInt()
+        val pixels = IntArray(width * height) { background }
+        for (y in listOf(55, 100, 145, 190, 235)) {
+            for (x in 20 until 500) pixels[y * width + x] = grid
+        }
+        val anchors = listOf(
+            20 to 205, 75 to 115, 130 to 165, 190 to 75,
+            250 to 145, 315 to 95, 380 to 195, 445 to 110, 499 to 155
+        )
+        for (segment in 0 until anchors.lastIndex) {
+            val (x1, y1) = anchors[segment]
+            val (x2, y2) = anchors[segment + 1]
+            val dx = x2 - x1
+            for (step in 0..dx) {
+                val x = x1 + step
+                val y = y1 + ((y2 - y1) * step.toDouble() / dx).toInt()
+                for (thickness in -1..1) {
+                    val yy = (y + thickness).coerceIn(10, height - 11)
+                    pixels[yy * width + x] = 0xFF00D5FF.toInt()
+                }
+            }
+        }
+        return PixelImage(width, height, pixels)
+    }
+
     private fun pivot(x: Int, y: Double, type: PricePathVisionEngine.PivotType) =
         PricePathVisionEngine.Pivot(x, y, type, 45.0)
 
