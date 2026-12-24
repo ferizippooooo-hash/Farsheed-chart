@@ -149,16 +149,31 @@ object PriceMovementEngine {
 
         if (!detection.accepted || candles.size < 12) return zoomMessage
 
-        // All detected candles must have separable body/wick geometry. Do not let
-        // a strong majority conceal even one ambiguous candle in the analysis field.
-        if (candles.any {
-                it.geometryAmbiguous ||
-                    it.bodyTopY == null ||
-                    it.bodyBottomY == null ||
-                    it.confidence < 0.50 ||
-                    it.right - it.left + 1 < 2
-            }
-        ) return zoomMessage
+        // A small number of locally ambiguous candles should not invalidate an
+        // otherwise readable chart. Their absence from the price path is tolerated
+        // only while the sequence remains sufficiently continuous.
+        val ambiguous = candles.filter {
+            it.geometryAmbiguous || it.bodyTopY == null || it.bodyBottomY == null
+        }
+        val maximumAmbiguous = max(1, (candles.size * 0.08).toInt())
+        if (ambiguous.size > maximumAmbiguous) return zoomMessage
+
+        // Consecutive ambiguous candles hide too much local price movement even if
+        // the overall percentage is small.
+        var consecutiveAmbiguous = 0
+        var maximumConsecutiveAmbiguous = 0
+        for (candle in candles) {
+            val isAmbiguous = candle.geometryAmbiguous ||
+                candle.bodyTopY == null || candle.bodyBottomY == null
+            consecutiveAmbiguous = if (isAmbiguous) consecutiveAmbiguous + 1 else 0
+            maximumConsecutiveAmbiguous = max(maximumConsecutiveAmbiguous, consecutiveAmbiguous)
+        }
+        if (maximumConsecutiveAmbiguous > 1) return zoomMessage
+
+        val readable = candles.filterNot { it in ambiguous }
+        if (readable.size < 12 || readable.map { it.confidence }.average() < 0.52) {
+            return zoomMessage
+        }
 
         val gaps = candles.zipWithNext { first, second ->
             if (second.left <= first.right) -1 else second.centerX - first.centerX
@@ -173,10 +188,10 @@ object PriceMovementEngine {
         val gapVariance = gaps.map { (it - meanGap) * (it - meanGap) }.average()
         val gapCoefficientOfVariation = kotlin.math.sqrt(gapVariance) / meanGap
 
-        // Large gaps or highly irregular spacing are treated as possible missed
-        // candles: the engine must not build market structure from a partial sequence.
-        if (gapCoefficientOfVariation > 0.65 ||
-            gaps.any { it > medianGap * 2.0 }
+        // Allow an isolated missed/ambiguous candle (roughly a 2x gap), but reject
+        // larger discontinuities that could conceal a swing or shift a zone.
+        if (gapCoefficientOfVariation > 0.85 ||
+            gaps.any { it > medianGap * 2.25 }
         ) return zoomMessage
 
         return null
