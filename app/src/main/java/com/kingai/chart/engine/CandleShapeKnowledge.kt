@@ -99,28 +99,24 @@ internal object CandleShapeKnowledge {
             features.upperWickToRange + features.bodyToRange + features.lowerWickToRange > 1.25
         ) return Classification(Label.UNRESOLVED, 0.0, emptyList())
 
-        // Body proportion is the primary discriminator; wick proportions and candle
-        // width provide secondary evidence. K-nearest labeled examples make the bank
-        // directly extensible without changing the classifier implementation.
-        val nearest = examples.map { example ->
-            val candidate = example.features
-            val distance = abs(features.bodyToRange - candidate.bodyToRange) * 2.4 +
-                abs(features.upperWickToRange - candidate.upperWickToRange) * 0.55 +
-                abs(features.lowerWickToRange - candidate.lowerWickToRange) * 0.55 +
-                abs(features.widthToRange - candidate.widthToRange) * 0.25
-            example to distance
-        }.sortedBy { it.second }.take(3)
-
-        val votes = nearest.groupBy { it.first.label }
-            .mapValues { (_, matches) -> matches.sumOf { 1.0 / (it.second + 0.04) } }
-        val winner = votes.maxByOrNull { it.value }
-            ?: return Classification(Label.UNRESOLVED, 0.0, emptyList())
-        val total = votes.values.sum().coerceAtLeast(0.0001)
-        return Classification(
-            label = winner.key,
-            agreement = (winner.value / total).coerceIn(0.0, 1.0),
-            nearestExampleIds = nearest.map { it.first.id }
-        )
+        // Body class is a one-dimensional geometric measurement: body height divided
+        // by the complete candle range. Wick proportions must never move a candle from
+        // medium to small (or vice versa); wick morphology is classified separately.
+        // Keep nearest prototype IDs as traceable reference examples, but do not let
+        // their wick shapes vote on body size.
+        val bodyRatio = features.bodyToRange
+        val label = when {
+            bodyRatio <= 0.08 -> Label.DOJI
+            bodyRatio <= 0.18 -> Label.VERY_SMALL_BODY
+            bodyRatio <= 0.35 -> Label.SMALL_BODY
+            bodyRatio <= 0.60 -> Label.MEDIUM_BODY
+            else -> Label.LARGE_BODY
+        }
+        val nearest = examples
+            .sortedBy { abs(bodyRatio - it.features.bodyToRange) }
+            .take(3)
+            .map { it.id }
+        return Classification(label, 1.0, nearest)
     }
 
     private fun sample(
