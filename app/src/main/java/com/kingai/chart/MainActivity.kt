@@ -76,7 +76,7 @@ private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.8.1"
+private const val APP_VERSION = "0.8.2"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
@@ -525,8 +525,6 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     val hardwareSnapshot = remember(context) { AndroidHardwareProfileProvider.read(context) }
     val runtimeBudget = remember(hardwareSnapshot) { AdaptiveRuntimeEngine.select(hardwareSnapshot) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedTimeframe by remember { mutableStateOf<String?>(null) }
-    val selectedTimeframeMinutes = CHART_TIMEFRAMES.firstOrNull { it.label == selectedTimeframe }?.minutes ?: 0
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<ChartAnalysisResult?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
@@ -542,14 +540,8 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(selectedUri, selectedTimeframe) {
+    LaunchedEffect(selectedUri) {
         val uri = selectedUri ?: return@LaunchedEffect
-        if (selectedTimeframeMinutes < 15) {
-            result = null
-            isAnalyzing = false
-            status = "برای تحلیل روند، تصویر باید حداقل تایم‌فریم ۱۵ دقیقه داشته باشد."
-            return@LaunchedEffect
-        }
         isAnalyzing = true
         result = null
         bitmap = null
@@ -592,16 +584,8 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             "ابتدا بررسی می‌کنیم تصویر برای تحلیل نمودار مناسب و خواناست. اگر اطلاعات کافی نباشد، از ارائه نتیجه نامطمئن خودداری می‌کنیم.",
             palette
         )
-        ChartTimeframePicker(
-            selected = selectedTimeframe,
-            onSelected = { selectedTimeframe = it },
-            minimumMinutes = 15,
-            minimumLabel = "۱۵ دقیقه",
-            palette = palette
-        )
         Button(
             onClick = { picker.launch(arrayOf("image/*")) },
-            enabled = selectedTimeframeMinutes >= 15,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) { Text("انتخاب تصویر از گالری") }
