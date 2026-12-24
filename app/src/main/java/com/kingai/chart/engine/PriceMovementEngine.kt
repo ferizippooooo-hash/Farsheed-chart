@@ -136,9 +136,9 @@ object PriceMovementEngine {
     }
 
     /**
-     * Structure zones require a complete, consistently readable candlestick field.
-     * Averages alone are insufficient: one unreadable section can hide a swing
-     * and materially change the location of support/resistance zones.
+     * Structure zones require a predominantly readable, continuous candlestick field.
+     * Isolated local ambiguity is tolerated; clustered ambiguity or large sequence gaps
+     * can hide a swing and materially change support/resistance locations.
      */
     private fun candleReadabilityFailure(
         detection: CandleVisionEngine.Result
