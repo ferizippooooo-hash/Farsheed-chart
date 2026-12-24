@@ -57,19 +57,19 @@ class CandleShapeKnowledgeTest {
     @Test
     fun identifiesLongUpperLowerAndTwoSidedWicksIndependentlyOfBodySize() {
         assertEquals(
-            CandleShapeKnowledge.WickProfile.LONG_UPPER,
+            CandleWickProfile.LONG_UPPER,
             CandleShapeKnowledge.classifyWickProfile(0.18, 0.68, 0.14)
         )
         assertEquals(
-            CandleShapeKnowledge.WickProfile.LONG_LOWER,
+            CandleWickProfile.LONG_LOWER,
             CandleShapeKnowledge.classifyWickProfile(0.18, 0.14, 0.68)
         )
         assertEquals(
-            CandleShapeKnowledge.WickProfile.LONG_BOTH,
+            CandleWickProfile.LONG_BOTH,
             CandleShapeKnowledge.classifyWickProfile(0.35, 0.32, 0.33)
         )
         assertEquals(
-            CandleShapeKnowledge.WickProfile.NO_LONG_WICK,
+            CandleWickProfile.NO_LONG_WICK,
             CandleShapeKnowledge.classifyWickProfile(0.58, 0.18, 0.16)
         )
     }
