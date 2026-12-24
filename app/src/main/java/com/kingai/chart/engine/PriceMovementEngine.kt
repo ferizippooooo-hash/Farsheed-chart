@@ -117,7 +117,7 @@ object PriceMovementEngine {
         // If the image contains a candlestick field, never reinterpret a failed or
         // incomplete candle extraction as a line chart. That fallback could turn
         // partially detected candles into plausible-looking but unsupported zones.
-        if (candleDetection.candles.size >= 8) {
+        if (candleDetection.candles.size >= 3) {
             val readabilityFailure = candleReadabilityFailure(candleDetection)
             if (readabilityFailure != null) {
                 return emptyResult(emptyList(), readabilityFailure)
