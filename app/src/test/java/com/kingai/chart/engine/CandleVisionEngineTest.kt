@@ -157,6 +157,45 @@ class CandleVisionEngineTest {
         assertTrue(result.candles.all { it.upperWickPx > 0 && it.lowerWickPx > 0 })
     }
 
+    @Test
+    fun recognizesHollowOutlinedCandleBodiesWithoutDroppingTheirCount() {
+        val image = outlinedCandlesImage()
+        val result = CandleVisionEngine.analyze(image)
+
+        assertTrue("Outlined candle geometry should be accepted", result.accepted)
+        assertEquals(16, result.candles.size)
+        assertTrue(result.candles.all { !it.geometryAmbiguous })
+        assertTrue(result.candles.all { it.bodyHeightPx == 16 })
+        assertTrue(result.candles.all { it.upperWickPx > 0 && it.lowerWickPx > 0 })
+    }
+
+    private fun outlinedCandlesImage(): PixelImage {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
+
+        for (index in 0 until 16) {
+            val center = 30 + index * 20
+            val top = 70 + (index % 3) * 3
+            val bottom = top + 48
+            val bodyTop = top + 16
+            val bodyBottom = bodyTop + 15
+            val color = if (index % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt()
+
+            // The wick passes through an unfilled, outlined candle body.
+            for (y in top..bottom) pixels[y * width + center] = color
+            for (x in center - 2..center + 2) {
+                pixels[bodyTop * width + x] = color
+                pixels[bodyBottom * width + x] = color
+            }
+            for (y in bodyTop..bodyBottom) {
+                pixels[y * width + center - 2] = color
+                pixels[y * width + center + 2] = color
+            }
+        }
+        return PixelImage(width, height, pixels)
+    }
+
     private fun chartImage(
         count: Int,
         colorFor: (Int) -> Int,
