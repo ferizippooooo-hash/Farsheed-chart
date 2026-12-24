@@ -107,6 +107,43 @@ object ChartVisionEngine {
         }
     }
 
+    private fun imageReadabilityScore(image: PixelImage): Int {
+        val shortSide = min(image.width, image.height)
+        val resolutionScore = ((shortSide - 180.0) / 300.0 * 100.0).coerceIn(0.0, 100.0)
+        val stepX = max(1, image.width / 96)
+        val stepY = max(1, image.height / 64)
+        val luminance = ArrayList<Int>()
+        var edgeTotal = 0.0
+        var edgeCount = 0
+
+        for (y in 0 until image.height step stepY) {
+            var previous: Int? = null
+            for (x in 0 until image.width step stepX) {
+                val color = image.pixel(x, y)
+                val red = (color ushr 16) and 0xFF
+                val green = (color ushr 8) and 0xFF
+                val blue = color and 0xFF
+                val value = (red * 299 + green * 587 + blue * 114) / 1000
+                luminance += value
+                previous?.let {
+                    edgeTotal += abs(value - it)
+                    edgeCount++
+                }
+                previous = value
+            }
+        }
+
+        if (luminance.isEmpty()) return resolutionScore.toInt()
+        val sorted = luminance.sorted()
+        val low = sorted[(sorted.size * 0.02).toInt().coerceIn(sorted.indices)]
+        val high = sorted[(sorted.size * 0.98).toInt().coerceIn(sorted.indices)]
+        val contrastScore = ((high - low) / 180.0 * 100.0).coerceIn(0.0, 100.0)
+        val averageEdge = if (edgeCount == 0) 0.0 else edgeTotal / edgeCount
+        val edgeScore = (averageEdge / 20.0 * 100.0).coerceIn(0.0, 100.0)
+        return (resolutionScore * 0.35 + contrastScore * 0.45 + edgeScore * 0.20)
+            .toInt().coerceIn(0, 100)
+    }
+
     private fun evaluateGuard(image: PixelImage, candles: List<CandidateCandle>): ChartGuardResult {
         val imageScore = imageReadabilityScore(image)
         val bullish = candles.count { it.direction == CandleDirection.BULLISH }
@@ -123,9 +160,10 @@ object ChartVisionEngine {
             )
         }
         if (candles.size < 8) {
-            val status = if (candles.isEmpty()) ChartGuardStatus.REJECTED_NOT_CHART else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+            val status = if (candles.isEmpty()) ChartGuardStatus.REJECTED_NOT_CHART
+                else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
             val reason = if (candles.isEmpty()) {
-                "الگوی کافی از کندل‌های سبز/قرمز پیدا نشد؛ این تصویر به‌عنوان نمودار کندلی قابل تأیید نیست."
+                "الگوی هندسی کافی از کندل‌ها پیدا نشد؛ این تصویر به‌عنوان نمودار کندلی قابل تأیید نیست."
             } else {
                 "چند شکل شبیه کندل دیده شد، اما تعداد یا وضوح آن‌ها برای تحلیل کافی نیست."
             }
@@ -153,7 +191,7 @@ object ChartVisionEngine {
         val gaps = centers.zipWithNext { a, b -> (b - a).toDouble() }.filter { it > 0.0 }
         val meanGap = gaps.average().takeIf { gaps.isNotEmpty() } ?: 0.0
         val gapVariance = if (gaps.isEmpty() || meanGap <= 0.0) Double.POSITIVE_INFINITY
-        else gaps.map { (it - meanGap) * (it - meanGap) }.average()
+            else gaps.map { (it - meanGap) * (it - meanGap) }.average()
         val gapCv = if (meanGap > 0.0) sqrt(gapVariance) / meanGap else Double.POSITIVE_INFINITY
 
         val widths = candles.map { it.width.toDouble() }
@@ -165,7 +203,6 @@ object ChartVisionEngine {
         val wickFraction = candles.count { it.fullRange - it.bodyHeight >= 2 }.toDouble() / candles.size
 
         // A regular row of histogram bars can look candle-like by color and spacing.
-        // Requiring at least some consistent wick evidence reduces this false-accept path.
         if (wickFraction < 0.18 || medianBodyRatio > 0.96) {
             return ChartGuardResult(
                 ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
@@ -200,55 +237,16 @@ object ChartVisionEngine {
         score += if (aspect in 0.65..3.2) 0.06 else 0.0
 
         val detectionScore = (score * 100).toInt().coerceIn(0, 100)
-        val status = if (detectionScore >= 56 && candles.size >= 10) ChartGuardStatus.ACCEPTED
-        else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+        val status = if (detectionScore >= 56 && candles.size >= 10)
+            ChartGuardStatus.ACCEPTED else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
         val reason = if (status == ChartGuardStatus.ACCEPTED) {
-            "الگوی کندل‌های رنگی با نظم کافی شناسایی شد. تحلیل فقط بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
+            "الگوی هندسی کندل‌ها با نظم کافی شناسایی شد. رنگ فقط برای تخمین جهت استفاده می‌شود و تحلیل بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
         } else {
-            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت استخراج کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
+            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت تشخیص کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
         }
         return ChartGuardResult(
             status, imageScore, reason, candles.size, bullish, bearish, neutral,
             candleDetectionScore = detectionScore
         )
-    }artGuardStatus.UNSUPPORTED_CANDLE_STYLE,
-                35,
-                "ستون‌های رنگی دیده شدند، اما سایه‌های کندلیِ کافی برای تأیید نمودار پیدا نشد؛ ممکن است تصویر مربوط به هیستوگرام یا ابزار دیگری باشد.",
-                candles.size, bullish, bearish, neutral
-            )
-        }
-
-        var score = 0.0
-        score += when {
-            candles.size >= 35 -> 0.42
-            candles.size >= 20 -> 0.38
-            candles.size >= 12 -> 0.34
-            else -> 0.27
-        }
-        score += if (bullish >= 2 && bearish >= 2) 0.16 else 0.09
-        score += when {
-            gapCv <= 0.45 -> 0.16
-            gapCv <= 0.75 -> 0.11
-            gapCv <= 1.05 -> 0.05
-            else -> 0.0
-        }
-        score += when {
-            widthCv <= 0.45 -> 0.10
-            widthCv <= 0.80 -> 0.06
-            else -> 0.0
-        }
-        score += if (medianBodyRatio in 0.12..0.88) 0.10 else 0.04
-        score += if (wickFraction >= 0.55) 0.06 else 0.02
-        score += if (aspect in 0.65..3.2) 0.06 else 0.0
-
-        val quality = (score * 100).toInt().coerceIn(0, 100)
-        val status = if (quality >= 56 && candles.size >= 10) ChartGuardStatus.ACCEPTED
-        else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
-        val reason = if (status == ChartGuardStatus.ACCEPTED) {
-            "الگوی کندل‌های رنگی با نظم کافی شناسایی شد. تحلیل فقط بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
-        } else {
-            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت استخراج کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
-        }
-        return ChartGuardResult(status, quality, reason, candles.size, bullish, bearish, neutral)
     }
 }
