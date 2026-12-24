@@ -13,6 +13,9 @@ import kotlin.math.sqrt
  * Coordinates and OHLC-like values are image pixels, not exchange prices.
  */
 object CandleVisionEngine {
+    enum class BodyClass { DOJI, VERY_SMALL, SMALL, MEDIUM, LARGE, UNRESOLVED }
+    enum class WickProfile { NO_LONG_WICK, LONG_UPPER, LONG_LOWER, LONG_BOTH, UNRESOLVED }
+
     data class Candle(
         val centerX: Int,
         val left: Int,
@@ -30,7 +33,12 @@ object CandleVisionEngine {
         val confidence: Double,
         val isDoji: Boolean,
         val isWeakBody: Boolean,
-        val geometryAmbiguous: Boolean
+        val geometryAmbiguous: Boolean,
+        val bodyClass: BodyClass = BodyClass.UNRESOLVED,
+        val wickProfile: WickProfile = WickProfile.UNRESOLVED,
+        val bodyToRangeRatio: Double = 0.0,
+        val upperWickToRangeRatio: Double = 0.0,
+        val lowerWickToRangeRatio: Double = 0.0
     )
 
     data class Result(
@@ -199,12 +207,36 @@ object CandleVisionEngine {
             } else {
                 CandleShapeKnowledge.Classification(CandleShapeKnowledge.Label.UNRESOLVED, 0.0, emptyList())
             }
-            val isDoji = bodySeparable && shape.label == CandleShapeKnowledge.Label.DOJI
-            val isWeak = bodySeparable && shape.label in setOf(
-                CandleShapeKnowledge.Label.DOJI,
-                CandleShapeKnowledge.Label.VERY_SMALL_BODY,
-                CandleShapeKnowledge.Label.SMALL_BODY
+            // Pixel rasterization can make a genuine doji occupy one or two rows.
+            // Use a narrow geometric ceiling as a safety net so it is not mislabeled
+            // as an ordinary small body merely because of screenshot resolution.
+            val bodyRatio = if (bodySeparable) bodyHeight.toDouble() / range else 0.0
+            val upperRatio = if (bodySeparable) upperWick.toDouble() / range else 0.0
+            val lowerRatio = if (bodySeparable) lowerWick.toDouble() / range else 0.0
+            val isDoji = bodySeparable && (
+                shape.label == CandleShapeKnowledge.Label.DOJI || bodyRatio <= 0.12
             )
+            val isWeak = bodySeparable && (
+                isDoji || shape.label in setOf(
+                    CandleShapeKnowledge.Label.VERY_SMALL_BODY,
+                    CandleShapeKnowledge.Label.SMALL_BODY
+                )
+            )
+            val bodyClass = when {
+                !bodySeparable -> BodyClass.UNRESOLVED
+                isDoji -> BodyClass.DOJI
+                else -> when (shape.label) {
+                    CandleShapeKnowledge.Label.VERY_SMALL_BODY -> BodyClass.VERY_SMALL
+                    CandleShapeKnowledge.Label.SMALL_BODY -> BodyClass.SMALL
+                    CandleShapeKnowledge.Label.MEDIUM_BODY -> BodyClass.MEDIUM
+                    CandleShapeKnowledge.Label.LARGE_BODY -> BodyClass.LARGE
+                    CandleShapeKnowledge.Label.DOJI -> BodyClass.DOJI
+                    CandleShapeKnowledge.Label.UNRESOLVED -> BodyClass.UNRESOLVED
+                }
+            }
+            val wickProfile = if (bodySeparable) {
+                CandleShapeKnowledge.classifyWickProfile(bodyRatio, upperRatio, lowerRatio)
+            } else WickProfile.UNRESOLVED
             // A one-row body can still be valid when its horizontal width separates it
             // from a narrower wick. Only a one-pixel-wide vertical run is intrinsically ambiguous.
             val ambiguous = !bodySeparable
@@ -247,7 +279,12 @@ object CandleVisionEngine {
                 confidence = confidence,
                 isDoji = isDoji,
                 isWeakBody = isWeak,
-                geometryAmbiguous = ambiguous
+                geometryAmbiguous = ambiguous,
+                bodyClass = bodyClass,
+                wickProfile = wickProfile,
+                bodyToRangeRatio = bodyRatio,
+                upperWickToRangeRatio = upperRatio,
+                lowerWickToRangeRatio = lowerRatio
             )
         }
 
