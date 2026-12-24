@@ -55,6 +55,38 @@ class CandleShapeKnowledgeTest {
     }
 
     @Test
+    fun identifiesLongUpperLowerAndTwoSidedWicksIndependentlyOfBodySize() {
+        assertEquals(
+            CandleShapeKnowledge.WickProfile.LONG_UPPER,
+            CandleShapeKnowledge.classifyWickProfile(0.18, 0.68, 0.14)
+        )
+        assertEquals(
+            CandleShapeKnowledge.WickProfile.LONG_LOWER,
+            CandleShapeKnowledge.classifyWickProfile(0.18, 0.14, 0.68)
+        )
+        assertEquals(
+            CandleShapeKnowledge.WickProfile.LONG_BOTH,
+            CandleShapeKnowledge.classifyWickProfile(0.35, 0.32, 0.33)
+        )
+        assertEquals(
+            CandleShapeKnowledge.WickProfile.NO_LONG_WICK,
+            CandleShapeKnowledge.classifyWickProfile(0.58, 0.18, 0.16)
+        )
+    }
+
+    @Test
+    fun retainsMediumBodyClassForLongUpperAndLowerWickExamples() {
+        val upper = CandleShapeKnowledge.classify(
+            CandleShapeKnowledge.Features(0.42, 0.50, 0.08, 0.13)
+        )
+        val lower = CandleShapeKnowledge.classify(
+            CandleShapeKnowledge.Features(0.42, 0.08, 0.50, 0.13)
+        )
+        assertEquals(CandleShapeKnowledge.Label.MEDIUM_BODY, upper.label)
+        assertEquals(CandleShapeKnowledge.Label.MEDIUM_BODY, lower.label)
+    }
+
+    @Test
     fun rejectsInvalidGeometryInsteadOfInventingALabel() {
         val result = CandleShapeKnowledge.classify(
             CandleShapeKnowledge.Features(Double.NaN, 0.2, 0.2, 0.1)
