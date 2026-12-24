@@ -179,7 +179,7 @@ object ChartVisionEngine {
         val lowConfidenceFraction = candles.count { it.confidence < 0.50 }.toDouble() / candles.size
         if (meanDetectionConfidence < 0.48 || lowConfidenceFraction > 0.55) {
             return ChartGuardResult(
-                ChartGuardStatus.REJECTED_LOW_QUALITY,
+                ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
                 imageScore,
                 "تعداد قابل‌توجهی شکل کندلی دیده شد، اما جداسازی بدنه و سایه برای تحلیل قابل اتکا نیست. تصویر واضح‌تر یا بزرگ‌تری ارسال کن.",
                 candles.size, bullish, bearish, neutral,

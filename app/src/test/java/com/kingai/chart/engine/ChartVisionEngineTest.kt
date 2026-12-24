@@ -33,6 +33,16 @@ class ChartVisionEngineTest {
     }
 
     @Test
+    fun countsThinVerticalCandidatesButRefusesUnreliableBodyWickAnalysis() {
+        val result = ChartVisionEngine.analyze(syntheticCandlestickChart(bodyWidth = 1))
+
+        assertEquals(ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE, result.guard.status)
+        assertTrue(result.guard.detectedCandleCount >= 30)
+        assertTrue(result.guard.candleDetectionScore < 50)
+        assertTrue(result.guard.qualityScore in 0..100)
+    }
+
+    @Test
     fun rejectsOrdinaryFlatImage() {
         val image = PixelImage(480, 300, IntArray(480 * 300) { 0xFF20252D.toInt() })
         val result = ChartVisionEngine.analyze(image)
@@ -82,7 +92,8 @@ class ChartVisionEngineTest {
 
     private fun syntheticCandlestickChart(
         bullishColor: Int = 0xFF26A69A.toInt(),
-        bearishColor: Int = 0xFFEF5350.toInt()
+        bearishColor: Int = 0xFFEF5350.toInt(),
+        bodyWidth: Int = 5
     ): PixelImage {
         val width = 540
         val height = 320
@@ -107,7 +118,9 @@ class ChartVisionEngineTest {
             val bodyTop = min(yFor(open), yFor(close))
             val bodyBottom = max(yFor(open), yFor(close))
             for (y in highY..lowY) pixels[y * width + centerX] = color
-            for (x in (centerX - 2)..(centerX + 2)) {
+            val bodyLeft = centerX - bodyWidth / 2
+            val bodyRight = bodyLeft + bodyWidth - 1
+            for (x in bodyLeft..bodyRight) {
                 for (y in bodyTop..max(bodyTop + 1, bodyBottom)) pixels[y * width + x] = color
             }
             previousClose = close
