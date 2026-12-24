@@ -12,9 +12,10 @@ import kotlin.math.sqrt
  * Color is consulted only after a candidate has been segmented, to estimate direction.
  * Coordinates and OHLC-like values are image pixels, not exchange prices.
  */
+enum class CandleWickProfile { NO_LONG_WICK, LONG_UPPER, LONG_LOWER, LONG_BOTH, UNRESOLVED }
+
 object CandleVisionEngine {
     enum class BodyClass { DOJI, VERY_SMALL, SMALL, MEDIUM, LARGE, UNRESOLVED }
-    enum class WickProfile { NO_LONG_WICK, LONG_UPPER, LONG_LOWER, LONG_BOTH, UNRESOLVED }
 
     data class Candle(
         val centerX: Int,
@@ -35,7 +36,7 @@ object CandleVisionEngine {
         val isWeakBody: Boolean,
         val geometryAmbiguous: Boolean,
         val bodyClass: BodyClass = BodyClass.UNRESOLVED,
-        val wickProfile: WickProfile = WickProfile.UNRESOLVED,
+        val wickProfile: CandleWickProfile = CandleWickProfile.UNRESOLVED,
         val bodyToRangeRatio: Double = 0.0,
         val upperWickToRangeRatio: Double = 0.0,
         val lowerWickToRangeRatio: Double = 0.0
@@ -236,7 +237,7 @@ object CandleVisionEngine {
             }
             val wickProfile = if (bodySeparable) {
                 CandleShapeKnowledge.classifyWickProfile(bodyRatio, upperRatio, lowerRatio)
-            } else WickProfile.UNRESOLVED
+            } else CandleWickProfile.UNRESOLVED
             // A one-row body can still be valid when its horizontal width separates it
             // from a narrower wick. Only a one-pixel-wide vertical run is intrinsically ambiguous.
             val ambiguous = !bodySeparable
