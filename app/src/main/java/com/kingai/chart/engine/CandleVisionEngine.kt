@@ -123,15 +123,19 @@ object CandleVisionEngine {
             }
             val bodyRows = hits.indices.filter { hits[it] >= bodyThreshold }
             if (bodyRows.isEmpty()) continue
+
+            // A one-pixel-wide vertical candle has no horizontal evidence separating
+            // its body from its wick. Keep the candle count, but do not invent body bounds.
+            val bodySeparable = candleWidth >= 2
             val bodyTop = bodyRows.first()
             val bodyBottom = bodyRows.last()
-            val bodyHeight = bodyBottom - bodyTop + 1
-            val upperWick = (bodyTop - minY).coerceAtLeast(0)
-            val lowerWick = (maxY - bodyBottom).coerceAtLeast(0)
+            val bodyHeight = if (bodySeparable) bodyBottom - bodyTop + 1 else 0
+            val upperWick = if (bodySeparable) (bodyTop - minY).coerceAtLeast(0) else 0
+            val lowerWick = if (bodySeparable) (maxY - bodyBottom).coerceAtLeast(0) else 0
             val direction = classifyDirection(colorSamples, background)
-            val isDoji = bodyHeight <= max(1, (range * 0.08).toInt())
-            val isWeak = bodyHeight.toDouble() / range <= 0.22
-            val ambiguous = candleWidth == 1 || bodyRows.size < 2 && range > 4
+            val isDoji = bodySeparable && bodyHeight <= max(1, (range * 0.08).toInt())
+            val isWeak = bodySeparable && bodyHeight.toDouble() / range <= 0.22
+            val ambiguous = !bodySeparable || bodyRows.size < 2 && range > 4
 
             val density = colorSamples.size.toDouble() / (candleWidth * range).coerceAtLeast(1)
             val bodyEvidence = if (ambiguous) 0.42 else 0.82
@@ -140,8 +144,9 @@ object CandleVisionEngine {
                 2 -> 0.68
                 else -> 0.88
             }
-            val confidence = (0.25 + density.coerceIn(0.0, 1.0) * 0.28 +
+            val rawConfidence = (0.25 + density.coerceIn(0.0, 1.0) * 0.28 +
                 bodyEvidence * 0.25 + widthEvidence * 0.22).coerceIn(0.0, 1.0)
+            val confidence = if (ambiguous) min(rawConfidence, 0.42) else rawConfidence
 
             candles += Candle(
                 centerX = left + (run.first + run.last) / 2,
@@ -149,8 +154,8 @@ object CandleVisionEngine {
                 right = left + run.last,
                 highY = top + minY,
                 lowY = top + maxY,
-                bodyTopY = top + bodyTop,
-                bodyBottomY = top + bodyBottom,
+                bodyTopY = if (bodySeparable) top + bodyTop else null,
+                bodyBottomY = if (bodySeparable) top + bodyBottom else null,
                 bodyHeightPx = bodyHeight,
                 upperWickPx = upperWick,
                 lowerWickPx = lowerWick,

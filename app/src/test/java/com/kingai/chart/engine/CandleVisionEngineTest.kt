@@ -54,10 +54,58 @@ class CandleVisionEngineTest {
         assertEquals(20, blueResult.candles.size)
     }
 
+    @Test
+    fun keepsOnePixelWideCandlesButDoesNotInventBodyAndWickSeparation() {
+        val image = chartImage(
+            count = 20,
+            colorFor = { index -> if (index % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt() },
+            bodyHeightFor = { 4 },
+            bodyWidth = 1
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(20, result.candles.size)
+        assertTrue(result.candles.all { it.geometryAmbiguous })
+        assertTrue(result.candles.all { it.bodyTopY == null && it.bodyBottomY == null })
+        assertTrue(result.candles.all { it.bodyHeightPx == 0 })
+        assertTrue(result.detectionConfidence < 0.48)
+    }
+
+    @Test
+    fun recognizesNeutralCandlesWithoutDroppingTheirCount() {
+        val image = chartImage(
+            count = 18,
+            colorFor = { 0xFFB8B8B8.toInt() },
+            bodyHeightFor = { 3 }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(18, result.candles.size)
+        assertTrue(result.candles.all { it.direction == CandleDirection.NEUTRAL })
+    }
+
+    @Test
+    fun separatesBodyFromBothLongWicks() {
+        val image = chartImage(
+            count = 12,
+            colorFor = { 0xFF35B8A8.toInt() },
+            bodyHeightFor = { 3 }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(12, result.candles.size)
+        assertTrue(result.candles.all { it.bodyHeightPx == 3 })
+        assertTrue(result.candles.all { it.upperWickPx > 0 && it.lowerWickPx > 0 })
+    }
+
     private fun chartImage(
         count: Int,
         colorFor: (Int) -> Int,
-        bodyHeightFor: (Int) -> Int
+        bodyHeightFor: (Int) -> Int,
+        bodyWidth: Int = 5
     ): PixelImage {
         val width = 520
         val height = 280
@@ -79,7 +127,9 @@ class CandleVisionEngineTest {
             // One-pixel wick; wider body. Segmentation should use this geometry,
             // not the specific red/green hue.
             for (y in top..bottom) pixels[y * width + center] = color
-            for (x in center - 2..center + 2) {
+            val bodyLeft = center - bodyWidth / 2
+            val bodyRight = bodyLeft + bodyWidth - 1
+            for (x in bodyLeft..bodyRight) {
                 for (y in bodyTop..max(bodyTop, bodyBottom)) pixels[y * width + x] = color
             }
         }
