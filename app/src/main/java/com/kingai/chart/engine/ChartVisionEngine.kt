@@ -23,7 +23,8 @@ object ChartVisionEngine {
         val fullRange: Int,
         val width: Int,
         val confidence: Double,
-        val isDoji: Boolean
+        val isDoji: Boolean,
+        val isWeakBody: Boolean
     )
 
     fun analyze(image: PixelImage): ChartAnalysisResult {
@@ -32,7 +33,7 @@ object ChartVisionEngine {
         if (!guard.accepted) return ChartAnalysisResult(guard)
 
         val analysisCandidates = extracted.filter {
-            it.direction != CandleDirection.NEUTRAL || it.isDoji
+            it.direction != CandleDirection.NEUTRAL || it.isDoji || it.isWeakBody
         }
         if (analysisCandidates.size < 8) return ChartAnalysisResult(guard)
         val candles = analysisCandidates.map {
@@ -69,7 +70,8 @@ object ChartVisionEngine {
                 fullRange = candle.lowY - candle.highY + 1,
                 width = candle.right - candle.left + 1,
                 confidence = candle.confidence,
-                isDoji = candle.isDoji
+                isDoji = candle.isDoji,
+                isWeakBody = candle.isWeakBody
             )
         }.sortedBy { it.x }
     }
