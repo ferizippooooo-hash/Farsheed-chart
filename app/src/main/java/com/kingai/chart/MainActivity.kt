@@ -747,14 +747,14 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                                 color = tint.copy(alpha = 0.12f),
                                 topLeft = androidx.compose.ui.geometry.Offset(startX, topY),
                                 size = androidx.compose.ui.geometry.Size(
-                                    (size.width - startX).coerceAtLeast(0f),
+                                    (zone.endX * sx - startX).coerceAtLeast(0f),
                                     (bottomY - topY).coerceAtLeast(1f)
                                 )
                             )
                             drawLine(
                                 color = tint.copy(alpha = 0.78f),
                                 start = androidx.compose.ui.geometry.Offset(startX, zone.centerY.toFloat() * sy),
-                                end = androidx.compose.ui.geometry.Offset(size.width, zone.centerY.toFloat() * sy),
+                                end = androidx.compose.ui.geometry.Offset(zone.endX * sx, zone.centerY.toFloat() * sy),
                                 strokeWidth = 1.4.dp.toPx()
                             )
                         }

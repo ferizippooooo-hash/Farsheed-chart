@@ -35,6 +35,7 @@ object PriceMovementEngine {
         val touches: Int,
         val firstTouchX: Int,
         val lastTouchX: Int,
+        val endX: Int,
         val strength: Double
     )
 
@@ -236,7 +237,7 @@ object PriceMovementEngine {
                 swing.importance >= minAmplitude * 1.5
             )
         }
-        val zones = buildZones(swings, path.plotTop, path.plotBottom)
+        val zones = buildZones(swings, path.plotTop, path.plotBottom, path.plotRight)
         return Result(
             path = path.points,
             swings = swings,
@@ -463,7 +464,8 @@ object PriceMovementEngine {
     private fun buildZones(
         swings: List<SwingPoint>,
         plotTop: Int,
-        plotBottom: Int
+        plotBottom: Int,
+        plotRight: Int
     ): List<PriceZone> {
         if (swings.size < 4 || plotBottom <= plotTop) return emptyList()
         val tolerance = max(4.0, (plotBottom - plotTop) * 0.025)
@@ -499,6 +501,7 @@ object PriceMovementEngine {
                     touches = cluster.size,
                     firstTouchX = cluster.minOf { it.x },
                     lastTouchX = cluster.maxOf { it.x },
+                    endX = plotRight,
                     strength = (cluster.size / 4.0).coerceIn(0.0, 1.0)
                 )
             }
