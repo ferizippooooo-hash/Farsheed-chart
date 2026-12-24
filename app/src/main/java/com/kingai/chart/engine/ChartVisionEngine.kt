@@ -22,7 +22,8 @@ object ChartVisionEngine {
         val bodyHeight: Int,
         val fullRange: Int,
         val width: Int,
-        val confidence: Double
+        val confidence: Double,
+        val isDoji: Boolean
     )
 
     fun analyze(image: PixelImage): ChartAnalysisResult {
@@ -30,7 +31,11 @@ object ChartVisionEngine {
         val guard = evaluateGuard(image, extracted)
         if (!guard.accepted) return ChartAnalysisResult(guard)
 
-        val candles = extracted.map {
+        val analysisCandidates = extracted.filter {
+            it.direction != CandleDirection.NEUTRAL || it.isDoji
+        }
+        if (analysisCandidates.size < 8) return ChartAnalysisResult(guard)
+        val candles = analysisCandidates.map {
             ExtractedCandle(
                 x = it.x,
                 open = it.open,
@@ -48,9 +53,11 @@ object ChartVisionEngine {
     private fun extractCandles(image: PixelImage): List<CandidateCandle> {
         val detection = CandleVisionEngine.analyze(image)
         return detection.candles.map { candle ->
-            val midpointY = (candle.highY + candle.lowY) / 2.0
-            val openY = candle.openY?.toDouble() ?: midpointY
-            val closeY = candle.closeY?.toDouble() ?: midpointY
+            val bodyCenterY = if (candle.bodyTopY != null && candle.bodyBottomY != null) {
+                (candle.bodyTopY.toDouble() + candle.bodyBottomY.toDouble()) / 2.0
+            } else (candle.highY + candle.lowY) / 2.0
+            val openY = candle.openY?.toDouble() ?: bodyCenterY
+            val closeY = candle.closeY?.toDouble() ?: bodyCenterY
             CandidateCandle(
                 x = candle.centerX,
                 open = -openY,
@@ -61,7 +68,8 @@ object ChartVisionEngine {
                 bodyHeight = candle.bodyHeightPx,
                 fullRange = candle.lowY - candle.highY + 1,
                 width = candle.right - candle.left + 1,
-                confidence = candle.confidence
+                confidence = candle.confidence,
+                isDoji = candle.isDoji
             )
         }.sortedBy { it.x }
     }

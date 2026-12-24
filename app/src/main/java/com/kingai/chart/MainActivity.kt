@@ -630,6 +630,13 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             GuardResultCard(report, palette)
             report.metrics?.let { metrics ->
                 TechnicalReport(metrics, palette)
+            } ?: run {
+                SectionCard(
+                    "اطلاعات کافی برای تحلیل نیست",
+                    "تعداد کندل‌هایی که جهت و اجزای آن‌ها با اطمینان کافی قابل بررسی بودند کافی نیست. تصویر واضح‌تر و کامل‌تری با کندل‌های قابل مشاهده بیشتر ارسال کن.",
+                    palette,
+                    Color(0xFFFFB45C)
+                )
             }
         }
 
