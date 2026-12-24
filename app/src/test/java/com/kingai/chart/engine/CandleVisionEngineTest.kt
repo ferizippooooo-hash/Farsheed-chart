@@ -73,6 +73,23 @@ class CandleVisionEngineTest {
     }
 
     @Test
+    fun onePixelTallBodyIsRecognizedAsDojiWhenItsWidthSeparatesItFromWicks() {
+        val image = chartImage(
+            count = 12,
+            colorFor = { 0xFF35B8A8.toInt() },
+            bodyHeightFor = { 1 },
+            bodyWidth = 5
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(12, result.candles.size)
+        assertTrue(result.candles.all { it.bodyHeightPx == 1 })
+        assertTrue(result.candles.all { it.isDoji && it.isWeakBody })
+        assertTrue(result.candles.none { it.geometryAmbiguous })
+    }
+
+    @Test
     fun recognizesNeutralCandlesWithoutDroppingTheirCount() {
         val image = chartImage(
             count = 18,

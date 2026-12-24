@@ -138,7 +138,9 @@ object CandleVisionEngine {
             val direction = classifyDirection(colorSamples, background)
             val isDoji = bodySeparable && bodyHeight <= max(1, (range * 0.08).toInt())
             val isWeak = bodySeparable && bodyHeight.toDouble() / range <= 0.22
-            val ambiguous = !bodySeparable || bodyRows.size < 2 && range > 4
+            // A one-row body can still be valid when its horizontal width separates it
+            // from a narrower wick. Only a one-pixel-wide vertical run is intrinsically ambiguous.
+            val ambiguous = !bodySeparable
 
             val density = colorSamples.size.toDouble() / (candleWidth * range).coerceAtLeast(1)
             val bodyEvidence = if (ambiguous) 0.42 else 0.82
