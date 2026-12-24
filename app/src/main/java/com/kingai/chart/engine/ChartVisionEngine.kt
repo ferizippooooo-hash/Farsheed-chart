@@ -252,7 +252,7 @@ object ChartVisionEngine {
         score += if (aspect in 0.65..3.2) 0.06 else 0.0
 
         val detectionScore = (score * 100).toInt().coerceIn(0, 100)
-        val status = if (detectionScore >= 56 && candles.size >= 10)
+        val status = if (detectionScore >= 56 && candles.size >= 8)
             ChartGuardStatus.ACCEPTED else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
         val neutralNote = if (neutral > 0) {
             " $neutral کندل با جهت نامشخص هم در شمارش لحاظ شده‌اند؛ جهت آن‌ها قطعی نیست."
