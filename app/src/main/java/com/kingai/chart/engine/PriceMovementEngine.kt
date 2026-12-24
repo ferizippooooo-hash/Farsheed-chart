@@ -112,9 +112,74 @@ object PriceMovementEngine {
     )
 
     fun analyze(image: PixelImage): Result {
-        val candlePath = candlesToPath(CandleVisionEngine.analyze(image))
-        return if (candlePath != null) analyze(candlePath)
-        else analyze(PricePathVisionEngine.analyze(image))
+        val candleDetection = CandleVisionEngine.analyze(image)
+
+        // If the image contains a candlestick field, never reinterpret a failed or
+        // incomplete candle extraction as a line chart. That fallback could turn
+        // partially detected candles into plausible-looking but unsupported zones.
+        if (candleDetection.candles.size >= 8) {
+            val readabilityFailure = candleReadabilityFailure(candleDetection)
+            if (readabilityFailure != null) {
+                return emptyResult(emptyList(), readabilityFailure)
+            }
+            val candlePath = candlesToPath(candleDetection)
+                ?: return emptyResult(
+                    emptyList(),
+                    "کندل‌ها به‌طور کامل و با اطمینان کافی قابل تفکیک نیستند. لطفاً کمی روی نمودار زوم کنید و دوباره تصویر بگیرید."
+                )
+            return analyze(candlePath)
+        }
+
+        // Preserve the existing line-chart route only when a candlestick field
+        // has not been detected.
+        return analyze(PricePathVisionEngine.analyze(image))
+    }
+
+    /**
+     * Structure zones require a complete, consistently readable candlestick field.
+     * Averages alone are insufficient: one unreadable section can hide a swing
+     * and materially change the location of support/resistance zones.
+     */
+    private fun candleReadabilityFailure(
+        detection: CandleVisionEngine.Result
+    ): String? {
+        val candles = detection.candles
+        val zoomMessage =
+            "کندل‌های نمودار به‌دلیل فشردگی زیاد یا وضوح ناکافی، در تمام محدوده به‌طور مطمئن قابل تشخیص نیستند. لطفاً کمی روی نمودار زوم کنید تا کندل‌ها واضح‌تر شوند و دوباره تصویر بگیرید."
+
+        if (!detection.accepted || candles.size < 12) return zoomMessage
+
+        // All detected candles must have separable body/wick geometry. Do not let
+        // a strong majority conceal even one ambiguous candle in the analysis field.
+        if (candles.any {
+                it.geometryAmbiguous ||
+                    it.bodyTopY == null ||
+                    it.bodyBottomY == null ||
+                    it.confidence < 0.50 ||
+                    it.right - it.left + 1 < 2
+            }
+        ) return zoomMessage
+
+        val gaps = candles.zipWithNext { first, second ->
+            if (second.left <= first.right) -1 else second.centerX - first.centerX
+        }
+        if (gaps.size != candles.size - 1 || gaps.any { it <= 0 }) return zoomMessage
+
+        val sortedGaps = gaps.sorted()
+        val medianGap = sortedGaps[sortedGaps.size / 2].toDouble()
+        if (medianGap <= 0.0) return zoomMessage
+
+        val meanGap = gaps.average()
+        val gapVariance = gaps.map { (it - meanGap) * (it - meanGap) }.average()
+        val gapCoefficientOfVariation = kotlin.math.sqrt(gapVariance) / meanGap
+
+        // Large gaps or highly irregular spacing are treated as possible missed
+        // candles: the engine must not build market structure from a partial sequence.
+        if (gapCoefficientOfVariation > 0.65 ||
+            gaps.any { it > medianGap * 2.0 }
+        ) return zoomMessage
+
+        return null
     }
 
     /**
