@@ -247,7 +247,7 @@ class PriceMovementEngineTest {
         assertTrue("Expected at least eight readable candles, got ${detection.candles.size}", detection.candles.size >= 8)
 
         val result = PriceMovementEngine.analyze(image)
-        assertFalse("A nine-candle chart must not be rejected by the old twelve-candle zoom gate", result.reason.contains("زوم"))
+        assertFalse("A nine-candle chart must not be rejected by a readability gate: ${result.reason}", result.reason.contains("زوم"))
     }
 
     @Test
