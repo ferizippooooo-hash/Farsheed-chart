@@ -560,7 +560,9 @@ private fun decodeImageForAnalysis(
 
     val safeMaxDimension = maxDimension.coerceIn(640, 1920)
     var sampleSize = 1
-    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > safeMaxDimension) {
+    // Decode at up to 2x the target edge, then resize exactly to the device budget.
+    // This avoids throwing away half the candle detail on common 1536px chart captures.
+    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > safeMaxDimension * 2) {
         sampleSize *= 2
     }
     val options = BitmapFactory.Options().apply {
