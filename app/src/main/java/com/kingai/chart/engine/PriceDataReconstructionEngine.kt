@@ -46,7 +46,7 @@ object PriceDataReconstructionEngine {
             ).copy(candleCount = geometry.candles.size)
         }
 
-        val axis = PriceAxisOcrEngine.readRightAxis(bitmap, geometry.plotTop, geometry.plotBottom)
+        val axis = PriceAxisOcrEngine.readRightAxis(bitmap, geometry.plotTop, geometry.plotBottom, geometry.plotRight)
         if (axis.ticks.size < 2) {
             return failure(
                 Status.AXIS_LABELS_UNREADABLE,

@@ -24,13 +24,16 @@ object PriceAxisOcrEngine {
     suspend fun readRightAxis(
         bitmap: Bitmap,
         plotTop: Int? = null,
-        plotBottom: Int? = null
+        plotBottom: Int? = null,
+        plotRight: Int? = null
     ): ReadResult {
         if (bitmap.width < 160 || bitmap.height < 120) {
             return ReadResult(Status.INSUFFICIENT_TICKS, emptyList(), emptyList())
         }
 
-        val cropLeft = (bitmap.width * 0.82f).toInt().coerceIn(0, bitmap.width - 1)
+        val horizontalPadding = (bitmap.width * 0.01f).toInt()
+        val cropLeft = ((plotRight ?: (bitmap.width * 0.90f).toInt()) - horizontalPadding)
+            .coerceIn(0, bitmap.width - 1)
         val verticalPadding = (bitmap.height * 0.02f).toInt()
         val cropTop = ((plotTop ?: (bitmap.height * 0.06f).toInt()) - verticalPadding)
             .coerceIn(0, bitmap.height - 1)
