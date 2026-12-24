@@ -50,32 +50,77 @@ object CandleVisionEngine {
         val empty = Result(emptyList(), 0, 0, 0, 0, 0.0, 0.0, false)
         if (image.width < 80 || image.height < 60) return empty
 
-        val left = (image.width * 0.025).toInt().coerceAtLeast(1)
-        // Keep the right-side price scale and labels outside candle segmentation.
-        val right = (image.width * 0.90).toInt().coerceAtMost(image.width - 1)
-        val top = (image.height * 0.08).toInt().coerceAtLeast(1)
-        val bottom = (image.height * 0.90).toInt().coerceAtMost(image.height - 1)
+        // Start with a conservative scan window, then refine it from repeated horizontal
+        // chart-grid evidence when available. This avoids assuming every screenshot has
+        // the same fixed margins or that the price scale always occupies 10% of the width.
+        val scanLeft = (image.width * 0.01).toInt().coerceAtLeast(1)
+        val scanRight = (image.width * 0.99).toInt().coerceAtMost(image.width - 1)
+        val scanTop = (image.height * 0.02).toInt().coerceAtLeast(1)
+        val scanBottom = (image.height * 0.98).toInt().coerceAtMost(image.height - 1)
+        val scanWidth = scanRight - scanLeft
+        val scanHeight = scanBottom - scanTop
+        if (scanWidth < 40 || scanHeight < 30) return empty
+
+        val background = estimateBackground(image, scanLeft, scanRight, scanTop, scanBottom)
+        val scanMask = Array(scanWidth) { BooleanArray(scanHeight) }
+        val scanRowCounts = IntArray(scanHeight)
+        for (ix in 0 until scanWidth) {
+            for (iy in 0 until scanHeight) {
+                if (isForeground(image.pixel(scanLeft + ix, scanTop + iy), background)) {
+                    scanMask[ix][iy] = true
+                    scanRowCounts[iy]++
+                }
+            }
+        }
+
+        val gridRows = scanRowCounts.indices.filter {
+            scanRowCounts[it] >= (scanWidth * 0.58).toInt().coerceAtLeast(12)
+        }
+        val bounds = if (gridRows.size >= 3) {
+            val spans = gridRows.mapNotNull { row ->
+                val columns = scanMask.indices.filter { scanMask[it][row] }
+                if (columns.size < scanWidth * 0.45) null else columns.first()..columns.last()
+            }
+            if (spans.size >= 3) {
+                val padX = (scanWidth * 0.01).toInt().coerceAtLeast(1)
+                val padY = (scanHeight * 0.04).toInt().coerceAtLeast(2)
+                intArrayOf(
+                    (spans.minOf { it.first } - padX).coerceAtLeast(0),
+                    (spans.maxOf { it.last } + padX + 1).coerceAtMost(scanWidth),
+                    (gridRows.minOrNull()!! - padY).coerceAtLeast(0),
+                    (gridRows.maxOrNull()!! + padY + 1).coerceAtMost(scanHeight)
+                )
+            } else null
+        } else null
+
+        // Fallback for charts without visible grid lines.
+        val left = scanLeft + (bounds?.get(0) ?: (scanWidth * 0.015).toInt())
+        val right = scanLeft + (bounds?.get(1) ?: (scanWidth * 0.94).toInt())
+        val top = scanTop + (bounds?.get(2) ?: (scanHeight * 0.06).toInt())
+        val bottom = scanTop + (bounds?.get(3) ?: (scanHeight * 0.92).toInt())
         val width = right - left
         val height = bottom - top
         if (width < 40 || height < 30) return empty
 
-        val background = estimateBackground(image, left, right, top, bottom)
         val mask = Array(width) { BooleanArray(height) }
         val rowCounts = IntArray(height)
-        val columnCounts = IntArray(width)
         for (ix in 0 until width) {
             for (iy in 0 until height) {
                 if (isForeground(image.pixel(left + ix, top + iy), background)) {
                     mask[ix][iy] = true
                     rowCounts[iy]++
-                    columnCounts[ix]++
                 }
             }
         }
 
-        // Long horizontal grid/level lines are not candle bodies or wicks.
-        val ignoredRows = BooleanArray(height) { rowCounts[it] >= (width * 0.58).toInt().coerceAtLeast(12) }
-        // Tall vertical separators are excluded, but narrow candle columns remain eligible.
+        // Long horizontal grid/level lines are excluded from candle geometry. Count only
+        // non-grid pixels per column so grid lines cannot make candles look artificially wide.
+        val ignoredRows = BooleanArray(height) {
+            rowCounts[it] >= (width * 0.58).toInt().coerceAtLeast(12)
+        }
+        val columnCounts = IntArray(width) { ix ->
+            (0 until height).count { iy -> mask[ix][iy] && !ignoredRows[iy] }
+        }
         val maxColumn = (height * 0.72).toInt().coerceAtLeast(12)
         val active = BooleanArray(width) { ix ->
             columnCounts[ix] in 1..maxColumn &&
