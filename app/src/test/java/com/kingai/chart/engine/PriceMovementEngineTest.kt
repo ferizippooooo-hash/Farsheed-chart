@@ -114,6 +114,33 @@ class PriceMovementEngineTest {
     }
 
     @Test
+    fun distinguishesFailedBreakoutFromAConfirmedGeometricCrossing() {
+        val pivots = listOf(
+            pivot(20, 200.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(70, 110.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(120, 150.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(180, 75.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(240, 120.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(300, 45.0, PricePathVisionEngine.PivotType.HIGH)
+        )
+        val points = (0..320).map { x ->
+            val y = when {
+                x in 181..188 -> 70.0
+                x >= 189 -> 80.0
+                else -> 130.0
+            }
+            PricePathVisionEngine.Point(x, y, 1.0)
+        }
+        val result = PriceMovementEngine.analyze(pathResult(pivots).copy(points = points))
+
+        assertTrue(result.events.any {
+            it.type == PriceMovementEngine.EventType.FAILED_BREAKOUT &&
+                it.direction == PriceMovementEngine.Direction.UP &&
+                it.brokenSwingX == 180
+        })
+    }
+
+    @Test
     fun detectsProtectedLowBreakAsPotentialChangeOfCharacter() {
         val pivots = listOf(
             pivot(20, 200.0, PricePathVisionEngine.PivotType.LOW),
