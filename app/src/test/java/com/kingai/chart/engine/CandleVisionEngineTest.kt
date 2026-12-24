@@ -1,0 +1,88 @@
+package com.kingai.chart.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.max
+import kotlin.math.min
+
+class CandleVisionEngineTest {
+    @Test
+    fun countsCandlesWhenBullishColorIsShiftedTowardBlue() {
+        val image = chartImage(
+            count = 32,
+            colorFor = { index -> if (index % 2 == 0) 0xFF35A8F5.toInt() else 0xFFF06B65.toInt() },
+            bodyHeightFor = { index -> if (index % 7 == 0) 1 else 4 }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertTrue("Expected a usable geometric candle extraction", result.accepted)
+        assertEquals(32, result.candles.size)
+        assertTrue("Thin bodies must be retained", result.candles.any { it.isWeakBody || it.isDoji })
+    }
+
+    @Test
+    fun retainsDojiAndVeryThinBodyCandidates() {
+        val image = chartImage(
+            count = 24,
+            colorFor = { index -> if (index % 2 == 0) 0xFF35C8C0.toInt() else 0xFFE86A62.toInt() },
+            bodyHeightFor = { index -> when {
+                index % 6 == 0 -> 1
+                index % 6 == 1 -> 2
+                else -> 5
+            } }
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(24, result.candles.size)
+        assertTrue(result.candles.any { it.isDoji })
+        assertTrue(result.candles.any { it.isWeakBody })
+        assertTrue(result.candles.all { it.highY <= it.lowY })
+    }
+
+    @Test
+    fun geometryCountDoesNotDependOnBullishOrBearishClassification() {
+        val bullish = chartImage(20, { 0xFF31B8A8.toInt() }, { 3 })
+        val blueCast = chartImage(20, { 0xFF4A9FEA.toInt() }, { 3 })
+
+        val bullishResult = CandleVisionEngine.analyze(bullish)
+        val blueResult = CandleVisionEngine.analyze(blueCast)
+
+        assertEquals(bullishResult.candles.size, blueResult.candles.size)
+        assertEquals(20, blueResult.candles.size)
+    }
+
+    private fun chartImage(
+        count: Int,
+        colorFor: (Int) -> Int,
+        bodyHeightFor: (Int) -> Int
+    ): PixelImage {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
+        val grid = 0xFF263451.toInt()
+        for (y in listOf(55, 100, 145, 190, 235)) {
+            for (x in 8 until width - 8) pixels[y * width + x] = grid
+        }
+
+        for (index in 0 until count) {
+            val center = 18 + index * 14
+            val top = 72 + (index % 5) * 5
+            val bottom = top + 44 + (index % 4) * 3
+            val bodyHeight = bodyHeightFor(index).coerceAtLeast(1)
+            val bodyTop = top + 15
+            val bodyBottom = min(bottom - 8, bodyTop + bodyHeight - 1)
+            val color = colorFor(index)
+
+            // One-pixel wick; wider body. Segmentation should use this geometry,
+            // not the specific red/green hue.
+            for (y in top..bottom) pixels[y * width + center] = color
+            for (x in center - 2..center + 2) {
+                for (y in bodyTop..max(bodyTop, bodyBottom)) pixels[y * width + x] = color
+            }
+        }
+        return PixelImage(width, height, pixels)
+    }
+}
