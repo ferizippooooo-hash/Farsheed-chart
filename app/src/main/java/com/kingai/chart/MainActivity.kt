@@ -952,6 +952,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
     var showFullScreen by remember { mutableStateOf(false) }
+    var zoomBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا ساختار بازار بررسی شود.") }
@@ -1044,7 +1045,12 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                 Modifier.fillMaxWidth()
                     .aspectRatio(image.width.toFloat() / image.height.toFloat())
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { showFullScreen = true }
+                    .clickable {
+                        zoomBitmap = if (report != null && report.accepted) {
+                            renderMarketStructureBitmap(image, report, image.width, image.height)
+                        } else image
+                        showFullScreen = true
+                    }
             ) {
                 Image(
                     bitmap = image.asImageBitmap(),
@@ -1122,7 +1128,13 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                     }
                 }
             }
-            if (showFullScreen) ZoomableImageDialog(image) { showFullScreen = false }
+            if (showFullScreen) {
+                ZoomableImageDialog(zoomBitmap ?: image) {
+                    zoomBitmap?.let { if (it !== image) it.recycle() }
+                    zoomBitmap = null
+                    showFullScreen = false
+                }
+            }
             Text("برای مشاهده جزئیات، تصویر را لمس کن و با دو انگشت بزرگ‌نمایی کن.", color = palette.muted, fontSize = 11.sp)
         }
 
