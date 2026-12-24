@@ -184,8 +184,27 @@ object CandleVisionEngine {
             val upperWick = if (bodySeparable) (bodyTop - minY).coerceAtLeast(0) else 0
             val lowerWick = if (bodySeparable) (maxY - bodyBottom).coerceAtLeast(0) else 0
             val direction = classifyDirection(colorSamples, background)
-            val isDoji = bodySeparable && bodyHeight <= max(1, (range * 0.08).toInt())
-            val isWeak = bodySeparable && bodyHeight.toDouble() / range <= 0.22
+            val shape = if (bodySeparable) {
+                val bodyRatio = bodyHeight.toDouble() / range
+                val upperRatio = upperWick.toDouble() / range
+                val lowerRatio = lowerWick.toDouble() / range
+                CandleShapeKnowledge.classify(
+                    CandleShapeKnowledge.Features(
+                        bodyToRange = bodyRatio,
+                        upperWickToRange = upperRatio,
+                        lowerWickToRange = lowerRatio,
+                        widthToRange = candleWidth.toDouble() / range
+                    )
+                )
+            } else {
+                CandleShapeKnowledge.Classification(CandleShapeKnowledge.Label.UNRESOLVED, 0.0, emptyList())
+            }
+            val isDoji = bodySeparable && shape.label == CandleShapeKnowledge.Label.DOJI
+            val isWeak = bodySeparable && shape.label in setOf(
+                CandleShapeKnowledge.Label.DOJI,
+                CandleShapeKnowledge.Label.VERY_SMALL_BODY,
+                CandleShapeKnowledge.Label.SMALL_BODY
+            )
             // A one-row body can still be valid when its horizontal width separates it
             // from a narrower wick. Only a one-pixel-wide vertical run is intrinsically ambiguous.
             val ambiguous = !bodySeparable
