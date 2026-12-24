@@ -66,7 +66,10 @@ object CandleVisionEngine {
         val scanRowCounts = IntArray(scanHeight)
         for (ix in 0 until scanWidth) {
             for (iy in 0 until scanHeight) {
-                if (isForeground(image.pixel(scanLeft + ix, scanTop + iy), background)) {
+                val pixel = image.pixel(scanLeft + ix, scanTop + iy)
+                // Grid lines are often intentionally low-contrast and should help locate
+                // the plot even though they are later excluded from candle segmentation.
+                if (isForeground(pixel, background) || isGridContrast(pixel, background)) {
                     scanMask[ix][iy] = true
                     scanRowCounts[iy]++
                 }
@@ -260,6 +263,17 @@ object CandleVisionEngine {
         }
         val key = counts.maxByOrNull { it.value }?.key ?: 0
         return Rgb(((key ushr 8) and 15) * 16 + 8, ((key ushr 4) and 15) * 16 + 8, (key and 15) * 16 + 8)
+    }
+
+    private fun isGridContrast(argb: Int, background: Rgb): Boolean {
+        val r = (argb ushr 16) and 0xFF
+        val g = (argb ushr 8) and 0xFF
+        val b = argb and 0xFF
+        val dr = r - background.r
+        val dg = g - background.g
+        val db = b - background.b
+        val distance = sqrt((dr * dr + dg * dg + db * db).toDouble())
+        return distance >= 28.0
     }
 
     private fun isForeground(argb: Int, background: Rgb): Boolean {
