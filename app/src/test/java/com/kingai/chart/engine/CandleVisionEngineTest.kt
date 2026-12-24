@@ -65,7 +65,8 @@ class CandleVisionEngineTest {
         val image = chartImage(
             count = 40,
             colorFor = { index -> if (index % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt() },
-            bodyHeightFor = { index -> if (index < 38) 1 else 5 }
+            bodyHeightFor = { index -> if (index < 38) 1 else 5 },
+            spacing = 12
         )
 
         val result = CandleVisionEngine.analyze(image)
