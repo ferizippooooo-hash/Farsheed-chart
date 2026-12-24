@@ -645,7 +645,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("یک تصویر از نمودار انتخاب کن؛ نوع کندل یا رنگ نمودار شرط این بخش نیست.") }
+    var status by remember { mutableStateOf("یک تصویر از نمودار انتخاب کن؛ استخراج مسیر به سبز یا قرمز بودن کندل‌ها وابسته نیست.") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -700,7 +700,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     PageFrame("ساختار بازار", palette, onBack) {
         SectionCard(
             "موتور مستقل مسیر قیمت",
-            "این بخش مسیر قابل مشاهده قیمت را از پیکسل‌های تصویر استخراج می‌کند؛ به رنگ کندل، نماد و تایم‌فریم وابسته نیست.",
+            "موتور تلاش می‌کند مسیر قابل مشاهده قیمت را از پیکسل‌های تصویر استخراج کند؛ به رنگ سبز/قرمز، نماد یا تایم‌فریم وابسته نیست، اما نمودارهای شلوغ یا کم‌وضوح ممکن است قابل استخراج مطمئن نباشند.",
             palette
         )
         Button(
