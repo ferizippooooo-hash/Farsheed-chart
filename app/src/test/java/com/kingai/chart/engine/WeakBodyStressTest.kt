@@ -36,6 +36,8 @@ class WeakBodyStressTest {
         var dojiClassificationMisses = 0
         var geometryAmbiguousTotal = 0
         var bodyHeightMismatches = 0
+        var rejectedThemes = 0
+        val confidenceValues = mutableListOf<Double>()
         val categoryStats = linkedMapOf<String, IntArray>()
 
         themes.forEachIndexed { themeIndex, theme ->
@@ -44,6 +46,8 @@ class WeakBodyStressTest {
             val result = CandleVisionEngine.analyze(image)
             expectedTotal += expected.size
             detectedTotal += result.candles.size
+            if (!result.accepted) rejectedThemes++
+            confidenceValues += result.detectionConfidence
 
             val unmatched = result.candles.toMutableList()
             expected.forEach { target ->
@@ -82,6 +86,7 @@ class WeakBodyStressTest {
         """.trimIndent()
 
         assertEquals(report, 100, expectedTotal)
+        assertEquals("Every 20-candle chart should pass the detector acceptance gate. $report", 0, rejectedThemes)
         assertEquals("All 100 weak-body candles should be found. $report", 100, matchedTotal)
         assertEquals("No unrelated candidates should be invented. $report", 0, extraTotal)
         assertEquals("Every detected target must remain weak-body. $report", 0, weakClassificationMisses)
@@ -105,7 +110,7 @@ class WeakBodyStressTest {
         val width = 520
         val height = 280
         val pixels = IntArray(width * height) { theme.background }
-        for (y in listOf(55, 100, 145, 190, 235)) {
+        for (y in listOf(45, 135, 205, 250)) {
             for (x in 8 until width - 8) pixels[y * width + x] = theme.grid
         }
 
