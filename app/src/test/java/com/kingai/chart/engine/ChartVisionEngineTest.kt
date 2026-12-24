@@ -53,6 +53,16 @@ class ChartVisionEngineTest {
     }
 
     @Test
+    fun insufficientCandidateCountCannotReceiveHighDetectionScore() {
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(candleCount = 2)
+        )
+        assertTrue(result.guard.detectedCandleCount < 8)
+        assertTrue(result.guard.candleDetectionScore <= 40)
+        assertTrue(result.metrics == null)
+    }
+
+    @Test
     fun recognizesCandlesWhenBullishColorShiftsTowardBlue() {
         val result = ChartVisionEngine.analyze(
             syntheticCandlestickChart(bullishColor = 0xFF4A9FEA.toInt())
