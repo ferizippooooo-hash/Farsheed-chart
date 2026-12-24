@@ -97,7 +97,97 @@ object PriceMovementEngine {
         val reason: String
     )
 
-    fun analyze(image: PixelImage): Result = analyze(PricePathVisionEngine.analyze(image))
+    fun analyze(image: PixelImage): Result {
+        val candlePath = candlesToPath(CandleVisionEngine.analyze(image))
+        return if (candlePath != null) analyze(candlePath)
+        else analyze(PricePathVisionEngine.analyze(image))
+    }
+
+    /**
+     * Candlestick charts use wick extremes for pivots and candle closes for the
+     * visible path. Non-candlestick images continue through the geometric path route.
+     */
+    private fun candlesToPath(detection: CandleVisionEngine.Result): PricePathVisionEngine.Result? {
+        if (!detection.accepted || detection.candles.size < 12) return null
+        val candles = detection.candles.filter {
+            !it.geometryAmbiguous && it.bodyTopY != null && it.bodyBottomY != null &&
+                it.openY != null && it.closeY != null
+        }
+        if (candles.size < 12 || candles.map { it.confidence }.average() < 0.52) return null
+
+        val plotHeight = (detection.plotBottom - detection.plotTop).coerceAtLeast(1)
+        val plotWidth = (detection.plotRight - detection.plotLeft).coerceAtLeast(1)
+        val radius = (candles.size / 40).coerceIn(2, 5)
+        val minimumProminence = max(4.0, plotHeight * 0.025)
+        val candidates = ArrayList<PricePathVisionEngine.Pivot>()
+
+        for (index in radius until candles.size - radius) {
+            val current = candles[index]
+            val left = candles.subList(index - radius, index)
+            val right = candles.subList(index + 1, index + radius + 1)
+            val neighbors = left + right
+
+            val highProminence = min(
+                left.maxOf { it.highY } - current.highY,
+                right.maxOf { it.highY } - current.highY
+            ).toDouble()
+            val lowProminence = min(
+                current.lowY - left.minOf { it.lowY },
+                current.lowY - right.minOf { it.lowY }
+            ).toDouble()
+
+            val isHigh = neighbors.all { current.highY <= it.highY } &&
+                highProminence >= minimumProminence
+            val isLow = neighbors.all { current.lowY >= it.lowY } &&
+                lowProminence >= minimumProminence
+
+            // A single unusually large candle is not treated as both a swing high and low.
+            if (isHigh xor isLow) {
+                candidates += if (isHigh) {
+                    PricePathVisionEngine.Pivot(
+                        current.centerX, current.highY.toDouble(),
+                        PricePathVisionEngine.PivotType.HIGH, highProminence
+                    )
+                } else {
+                    PricePathVisionEngine.Pivot(
+                        current.centerX, current.lowY.toDouble(),
+                        PricePathVisionEngine.PivotType.LOW, lowProminence
+                    )
+                }
+            }
+        }
+
+        val candleGaps = candles.zipWithNext { a, b -> b.centerX - a.centerX }.filter { it > 0 }
+        val medianGap = candleGaps.sorted().let { if (it.isEmpty()) 1 else it[it.size / 2] }
+        val minimumPivotDistance = max(3, medianGap * radius)
+        val selected = ArrayList<PricePathVisionEngine.Pivot>()
+        for (candidate in candidates.sortedByDescending { it.prominencePx }) {
+            if (selected.none {
+                    it.type == candidate.type &&
+                        kotlin.math.abs(it.x - candidate.x) < minimumPivotDistance
+                }
+            ) selected += candidate
+        }
+        val pivots = selected.sortedBy { it.x }
+        val points = candles.map { candle ->
+            val closeY = candle.closeY!!.toDouble()
+            val pointConfidence = if (candle.direction == CandleDirection.NEUTRAL) {
+                candle.confidence * 0.40
+            } else candle.confidence
+            PricePathVisionEngine.Point(candle.centerX, closeY, pointConfidence)
+        }
+        val coverage = points.size.toDouble() / plotWidth
+        return PricePathVisionEngine.Result(
+            points = points,
+            pivots = pivots,
+            plotLeft = detection.plotLeft,
+            plotRight = detection.plotRight,
+            plotTop = detection.plotTop,
+            plotBottom = detection.plotBottom,
+            coverage = coverage.coerceIn(0.0, 1.0),
+            accepted = points.size >= 12 && pivots.size >= 2
+        ).takeIf { it.accepted }
+    }
 
     fun analyze(path: PricePathVisionEngine.Result): Result {
         if (!path.accepted || path.points.size < 12 || path.pivots.size < 2 ||
@@ -291,7 +381,7 @@ object PriceMovementEngine {
 
         fun firstCrossing(level: SwingPoint, direction: Direction): PricePathVisionEngine.Point? =
             points.asSequence()
-                .filter { it.x > level.x }
+                .filter { it.x > level.x && it.confidence >= 0.55 }
                 .firstOrNull { point ->
                     if (direction == Direction.UP) point.y < level.y else point.y > level.y
                 }
@@ -300,7 +390,7 @@ object PriceMovementEngine {
             val penetration = max(2.0, level.importance * 0.08)
             var crossedAtX: Int? = null
             for (point in points) {
-                if (point.x <= level.x) continue
+                if (point.x <= level.x || point.confidence < 0.55) continue
                 val beyond = if (direction == Direction.UP) {
                     point.y < level.y - penetration
                 } else {

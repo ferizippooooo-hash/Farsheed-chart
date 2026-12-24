@@ -173,6 +173,36 @@ class PriceMovementEngineTest {
         assertEquals(PriceMovementEngine.BehaviorState.INSUFFICIENT, result.behavior.state)
     }
 
+    @Test
+    fun usesSharedCandleClosesAndWickExtremesForCandlestickImages() {
+        val result = PriceMovementEngine.analyze(syntheticCandlestickImage())
+
+        assertEquals(36, result.path.size)
+        assertTrue(result.path.all { it.confidence > 0.0 })
+        assertTrue(result.swings.size >= 3)
+        assertTrue(result.accepted)
+    }
+
+    private fun syntheticCandlestickImage(): PixelImage {
+        val width = 520
+        val height = 280
+        val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
+        for (i in 0 until 36) {
+            val phase = i % 10
+            val highY = 100 + minOf(phase, 10 - phase) * 5
+            val lowY = 180 + (5 - kotlin.math.abs(phase - 5)) * 5
+            val bodyTop = highY + 25
+            val bodyBottom = lowY - 25
+            val center = 18 + i * 12
+            val color = if (i % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt()
+            for (y in highY..lowY) pixels[y * width + center] = color
+            for (x in center - 2..center + 2) {
+                for (y in bodyTop..bodyBottom) pixels[y * width + x] = color
+            }
+        }
+        return PixelImage(width, height, pixels)
+    }
+
     private fun pivot(x: Int, y: Double, type: PricePathVisionEngine.PivotType) =
         PricePathVisionEngine.Pivot(x, y, type, 45.0)
 
