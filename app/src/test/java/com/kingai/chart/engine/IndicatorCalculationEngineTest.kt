@@ -76,6 +76,14 @@ class IndicatorCalculationEngineTest {
     }
 
     @Test
+    fun defaultDemaAtrWarmupRequiresSeventyCandlesForSevenFourteenSettings() {
+        val result = DemaAtrCalculator.calculate(candles(count = 69, step = 2.0))
+
+        assertEquals(DemaAtrCalculator.Status.INSUFFICIENT_HISTORY, result.status)
+        assertEquals(70, result.minimumRequiredCandles)
+    }
+
+    @Test
     fun demaAtrRefusesInsufficientVisibleHistory() {
         val result = DemaAtrCalculator.calculate(candles(count = 30, step = 2.0))
 

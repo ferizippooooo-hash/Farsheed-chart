@@ -136,7 +136,7 @@ object DemaAtrCalculator {
         demaLength: Int = 7,
         atrLength: Int = 14,
         atrFactor: Double = 1.6,
-        warmupMultiplier: Int = 3
+        warmupMultiplier: Int = 5
     ): Result {
         if (demaLength < 1 || atrLength < 1 || atrFactor <= 0.0 ||
             !atrFactor.isFinite() || warmupMultiplier < 1
