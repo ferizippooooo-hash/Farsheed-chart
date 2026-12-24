@@ -243,8 +243,9 @@ object PriceMovementEngine {
             val role = if (direction == prevailingDirection) LegRole.ADVANCE
                 else LegRole.RETRACEMENT
             val amplitude = abs(end.y - start.y)
-            val retracement = if (role == LegRole.RETRACEMENT && previousAdvanceAmplitude != null) {
-                amplitude / previousAdvanceAmplitude!!.coerceAtLeast(1.0)
+            val priorImpulse = previousAdvanceAmplitude
+            val retracement = if (role == LegRole.RETRACEMENT && priorImpulse != null) {
+                amplitude / priorImpulse.coerceAtLeast(1.0)
             } else null
 
             result += MovementLeg(
