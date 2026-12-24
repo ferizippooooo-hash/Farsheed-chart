@@ -91,6 +91,7 @@ class WeakBodyStressTest {
             ${allDiagnostics.joinToString("\n")}
         """.trimIndent()
 
+        println(report)
         assertTrue(report, expectedTotal == 100)
         assertTrue("Every 20-candle chart should pass the detector acceptance gate. $report", rejectedThemes == 0)
         assertTrue("All 100 weak-body candles should be found. $report", matchedTotal == 100)
