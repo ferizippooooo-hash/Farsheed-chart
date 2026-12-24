@@ -50,7 +50,16 @@ class PriceMovementEngineTest {
             pivot(220, 95.0, PricePathVisionEngine.PivotType.LOW)
         )))
         assertTrue(result.legs.all { it.speedPxPerBar > 0.0 })
-        assertTrue(result.legs.any { it.retracementRatio != null })
+        assertEquals(
+            listOf(
+                PriceMovementEngine.LegRole.ADVANCE,
+                PriceMovementEngine.LegRole.RETRACEMENT,
+                PriceMovementEngine.LegRole.ADVANCE,
+                PriceMovementEngine.LegRole.RETRACEMENT
+            ),
+            result.legs.map { it.role }
+        )
+        assertEquals(0.4, result.legs[1].retracementRatio!!, 0.0001)
         assertEquals(result.legs.size, result.waveAssessments.size)
     }
 
