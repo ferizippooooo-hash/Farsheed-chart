@@ -76,7 +76,7 @@ private const val KEY_THEME = "theme"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_PROFILE_PHOTO = "profile_photo_uri"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
-private const val APP_VERSION = "0.8.2"
+private const val APP_VERSION = "0.8.3"
 private const val SUPPORT_EMAIL = "feri.zippooooo@gmail.com"
 private const val TELEGRAM_URL = "https://t.me/chartroo"
 
@@ -448,74 +448,6 @@ private fun SectionCard(title: String, detail: String, palette: Palette, accent:
             Text(title, color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(detail, color = palette.muted, fontSize = 14.sp)
         }
-    }
-}
-
-private data class ChartTimeframe(val label: String, val minutes: Int)
-
-private val CHART_TIMEFRAMES = listOf(
-    ChartTimeframe("1m", 1),
-    ChartTimeframe("3m", 3),
-    ChartTimeframe("5m", 5),
-    ChartTimeframe("15m", 15),
-    ChartTimeframe("30m", 30),
-    ChartTimeframe("45m", 45),
-    ChartTimeframe("1h", 60),
-    ChartTimeframe("2h", 120),
-    ChartTimeframe("3h", 180),
-    ChartTimeframe("4h", 240),
-    ChartTimeframe("6h", 360),
-    ChartTimeframe("12h", 720),
-    ChartTimeframe("1D", 1440),
-    ChartTimeframe("1W", 10080),
-    ChartTimeframe("1M", 43200)
-)
-
-@Composable
-private fun ChartTimeframePicker(
-    selected: String?,
-    onSelected: (String) -> Unit,
-    minimumMinutes: Int,
-    minimumLabel: String,
-    palette: Palette
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedOption = CHART_TIMEFRAMES.firstOrNull { it.label == selected }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(selectedOption?.let { "تایم‌فریم تصویر: ${it.label}" } ?: "انتخاب تایم‌فریم تصویر")
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            CHART_TIMEFRAMES.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            if (option.minutes < minimumMinutes) "${option.label} — خارج از محدوده"
-                            else option.label
-                        )
-                    },
-                    onClick = {
-                        onSelected(option.label)
-                        expanded = false
-                    }
-                )
-            }
-        }
-        Text(
-            selectedOption?.let {
-                if (it.minutes < minimumMinutes) {
-                    "این بخش فقط از تایم‌فریم $minimumLabel به بالا پشتیبانی می‌کند. استفاده از نتیجه خارج از این محدوده بر عهده کاربر است."
-                } else {
-                    "تایم‌فریم را مطابق نوشته واضح روی تصویر انتخاب کن؛ بررسی تطابق آن بر عهده خودت است و مسئولیت انتخاب اشتباه با کاربر خواهد بود."
-                }
-            } ?: "تایم‌فریم را از روی نوشته نمودار انتخاب کن؛ اگر مشخص یا خوانا نیست، تصویر دیگری بفرست. برنامه حدس نمی‌زند و انتخاب با کاربر است.",
-            color = if (selectedOption != null && selectedOption.minutes < minimumMinutes) palette.secondary else palette.muted,
-            fontSize = 11.sp
-        )
     }
 }
 
@@ -932,8 +864,6 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     val hardware = remember(context) { AndroidHardwareProfileProvider.read(context) }
     val budget = remember(hardware) { AdaptiveRuntimeEngine.select(hardware) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedTimeframe by remember { mutableStateOf<String?>(null) }
-    val selectedTimeframeMinutes = CHART_TIMEFRAMES.firstOrNull { it.label == selectedTimeframe }?.minutes ?: 0
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
@@ -952,14 +882,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(selectedUri, selectedTimeframe) {
+    LaunchedEffect(selectedUri) {
         val uri = selectedUri ?: return@LaunchedEffect
-        if (selectedTimeframeMinutes < 30) {
-            analysis = null
-            isAnalyzing = false
-            status = "برای تشخیص ساختار بازار، تصویر باید حداقل تایم‌فریم ۳۰ دقیقه داشته باشد."
-            return@LaunchedEffect
-        }
         isAnalyzing = true
         bitmap = null
         analysis = null
@@ -1005,16 +929,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             "تصویر نمودار را ارسال کن تا سقف‌ها، کف‌ها، نواحی حمایت و مقاومت و تغییرات ساختار بررسی شوند. نمودارهای کندلی و خطی قابل بررسی‌اند؛ تصاویر شلوغ یا کم‌وضوح ممکن است نتیجه قابل اتکا ندهند.",
             palette
         )
-        ChartTimeframePicker(
-            selected = selectedTimeframe,
-            onSelected = { selectedTimeframe = it },
-            minimumMinutes = 30,
-            minimumLabel = "۳۰ دقیقه",
-            palette = palette
-        )
         Button(
             onClick = { picker.launch(arrayOf("image/*")) },
-            enabled = selectedTimeframeMinutes >= 30,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) { Text("انتخاب تصویر برای تحلیل ساختار") }
