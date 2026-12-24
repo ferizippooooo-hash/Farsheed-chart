@@ -47,9 +47,9 @@ class ChartVisionEngineTest {
         assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
         assertEquals(40, result.guard.detectedCandleCount)
         assertEquals(40, result.metrics?.candles?.size)
-        assertTrue(result.metrics?.candles?.count {
+        assertTrue((result.metrics?.candles?.count {
             it.direction == CandleDirection.NEUTRAL
-        } ?: 0 >= 20)
+        } ?: 0) >= 20)
     }
 
     @Test
