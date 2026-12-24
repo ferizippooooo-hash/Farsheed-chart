@@ -91,10 +91,10 @@ class CandleVisionEngineTest {
 
         assertEquals(6, result.candles.size)
         val upperWickCandles = result.candles.filter {
-            it.wickProfile == CandleVisionEngine.WickProfile.LONG_UPPER
+            it.wickProfile == CandleWickProfile.LONG_UPPER
         }
         val lowerWickCandles = result.candles.filter {
-            it.wickProfile == CandleVisionEngine.WickProfile.LONG_LOWER
+            it.wickProfile == CandleWickProfile.LONG_LOWER
         }
         assertTrue("Long upper wicks must be represented", upperWickCandles.isNotEmpty())
         assertTrue("Long lower wicks must be represented", lowerWickCandles.isNotEmpty())
