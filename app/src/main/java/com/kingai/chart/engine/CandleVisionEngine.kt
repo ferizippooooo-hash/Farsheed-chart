@@ -1,0 +1,249 @@
+package com.kingai.chart.engine
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Shared, color-independent first-pass candle geometry detector.
+ *
+ * Candle presence is inferred from contrast and repeated geometry, not from red/green hue.
+ * Color is consulted only after a candidate has been segmented, to estimate direction.
+ * Coordinates and OHLC-like values are image pixels, not exchange prices.
+ */
+object CandleVisionEngine {
+    data class Candle(
+        val centerX: Int,
+        val left: Int,
+        val right: Int,
+        val highY: Int,
+        val lowY: Int,
+        val bodyTopY: Int?,
+        val bodyBottomY: Int?,
+        val bodyHeightPx: Int,
+        val upperWickPx: Int,
+        val lowerWickPx: Int,
+        val direction: CandleDirection,
+        val confidence: Double,
+        val isDoji: Boolean,
+        val isWeakBody: Boolean,
+        val geometryAmbiguous: Boolean
+    )
+
+    data class Result(
+        val candles: List<Candle>,
+        val plotLeft: Int,
+        val plotRight: Int,
+        val plotTop: Int,
+        val plotBottom: Int,
+        val foregroundCoverage: Double,
+        val detectionConfidence: Double,
+        val accepted: Boolean
+    )
+
+    private data class Rgb(val r: Int, val g: Int, val b: Int)
+
+    fun analyze(image: PixelImage): Result {
+        val empty = Result(emptyList(), 0, 0, 0, 0, 0.0, 0.0, false)
+        if (image.width < 80 || image.height < 60) return empty
+
+        val left = (image.width * 0.025).toInt().coerceAtLeast(1)
+        val right = (image.width * 0.96).toInt().coerceAtMost(image.width - 1)
+        val top = (image.height * 0.08).toInt().coerceAtLeast(1)
+        val bottom = (image.height * 0.90).toInt().coerceAtMost(image.height - 1)
+        val width = right - left
+        val height = bottom - top
+        if (width < 40 || height < 30) return empty
+
+        val background = estimateBackground(image, left, right, top, bottom)
+        val mask = Array(width) { BooleanArray(height) }
+        val rowCounts = IntArray(height)
+        val columnCounts = IntArray(width)
+        for (ix in 0 until width) {
+            for (iy in 0 until height) {
+                if (isForeground(image.pixel(left + ix, top + iy), background)) {
+                    mask[ix][iy] = true
+                    rowCounts[iy]++
+                    columnCounts[ix]++
+                }
+            }
+        }
+
+        // Long horizontal grid/level lines are not candle bodies or wicks.
+        val ignoredRows = BooleanArray(height) { rowCounts[it] >= (width * 0.58).toInt().coerceAtLeast(12) }
+        // Tall vertical separators are excluded, but narrow candle columns remain eligible.
+        val maxColumn = (height * 0.72).toInt().coerceAtLeast(12)
+        val active = BooleanArray(width) { ix ->
+            columnCounts[ix] in 1..maxColumn &&
+                (0 until height).any { iy -> mask[ix][iy] && !ignoredRows[iy] }
+        }
+
+        val runs = ArrayList<IntRange>()
+        var x = 0
+        while (x < width) {
+            if (!active[x]) {
+                x++
+                continue
+            }
+            val start = x
+            while (x + 1 < width && active[x + 1]) x++
+            splitWideRun(start, x, columnCounts, runs)
+            x++
+        }
+
+        val candles = ArrayList<Candle>()
+        for (run in runs) {
+            val candleWidth = run.last - run.first + 1
+            if (candleWidth !in 1..16) continue
+
+            val hits = IntArray(height)
+            val colorSamples = ArrayList<Int>()
+            var minY = height
+            var maxY = -1
+            for (ix in run) {
+                for (iy in 0 until height) {
+                    if (mask[ix][iy] && !ignoredRows[iy]) {
+                        hits[iy]++
+                        minY = min(minY, iy)
+                        maxY = max(maxY, iy)
+                        colorSamples += image.pixel(left + ix, top + iy)
+                    }
+                }
+            }
+            val range = maxY - minY + 1
+            if (range < 3 || range > (height * 0.58).toInt()) continue
+
+            // A body is the densest horizontal band. Thin one-pixel candidates are retained,
+            // but explicitly marked ambiguous when body and wick cannot be separated.
+            val bodyThreshold = when {
+                candleWidth >= 4 -> max(2, (candleWidth * 0.48).toInt())
+                candleWidth >= 2 -> candleWidth
+                else -> 1
+            }
+            val bodyRows = hits.indices.filter { hits[it] >= bodyThreshold }
+            if (bodyRows.isEmpty()) continue
+            val bodyTop = bodyRows.first()
+            val bodyBottom = bodyRows.last()
+            val bodyHeight = bodyBottom - bodyTop + 1
+            val upperWick = (bodyTop - minY).coerceAtLeast(0)
+            val lowerWick = (maxY - bodyBottom).coerceAtLeast(0)
+            val direction = classifyDirection(colorSamples, background)
+            val isDoji = bodyHeight <= max(1, (range * 0.08).toInt())
+            val isWeak = bodyHeight.toDouble() / range <= 0.22
+            val ambiguous = candleWidth == 1 || bodyRows.size < 2 && range > 4
+
+            val density = colorSamples.size.toDouble() / (candleWidth * range).coerceAtLeast(1)
+            val bodyEvidence = if (ambiguous) 0.42 else 0.82
+            val widthEvidence = when (candleWidth) {
+                1 -> 0.48
+                2 -> 0.68
+                else -> 0.88
+            }
+            val confidence = (0.25 + density.coerceIn(0.0, 1.0) * 0.28 +
+                bodyEvidence * 0.25 + widthEvidence * 0.22).coerceIn(0.0, 1.0)
+
+            candles += Candle(
+                centerX = left + (run.first + run.last) / 2,
+                left = left + run.first,
+                right = left + run.last,
+                highY = top + minY,
+                lowY = top + maxY,
+                bodyTopY = top + bodyTop,
+                bodyBottomY = top + bodyBottom,
+                bodyHeightPx = bodyHeight,
+                upperWickPx = upperWick,
+                lowerWickPx = lowerWick,
+                direction = direction,
+                confidence = confidence,
+                isDoji = isDoji,
+                isWeakBody = isWeak,
+                geometryAmbiguous = ambiguous
+            )
+        }
+
+        val ordered = candles.sortedBy { it.centerX }
+        val coverage = ordered.sumOf { (it.right - it.left + 1).toDouble() } / width
+        val confidence = if (ordered.isEmpty()) 0.0 else ordered.map { it.confidence }.average()
+        return Result(
+            candles = ordered,
+            plotLeft = left,
+            plotRight = right,
+            plotTop = top,
+            plotBottom = bottom,
+            foregroundCoverage = coverage.coerceIn(0.0, 1.0),
+            detectionConfidence = confidence,
+            accepted = ordered.size >= 3 && confidence >= 0.48
+        )
+    }
+
+    private fun estimateBackground(image: PixelImage, left: Int, right: Int, top: Int, bottom: Int): Rgb {
+        val counts = HashMap<Int, Int>()
+        val stepX = max(1, image.width / 100)
+        val stepY = max(1, image.height / 80)
+        for (y in top until bottom step stepY) {
+            for (x in left until right step stepX) {
+                val c = image.pixel(x, y)
+                val r = (c ushr 16) and 0xFF
+                val g = (c ushr 8) and 0xFF
+                val b = c and 0xFF
+                val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        val key = counts.maxByOrNull { it.value }?.key ?: 0
+        return Rgb(((key ushr 8) and 15) * 16 + 8, ((key ushr 4) and 15) * 16 + 8, (key and 15) * 16 + 8)
+    }
+
+    private fun isForeground(argb: Int, background: Rgb): Boolean {
+        val r = (argb ushr 16) and 0xFF
+        val g = (argb ushr 8) and 0xFF
+        val b = argb and 0xFF
+        val dr = r - background.r
+        val dg = g - background.g
+        val db = b - background.b
+        val distance = sqrt((dr * dr + dg * dg + db * db).toDouble())
+        val localContrast = max(abs(dr), max(abs(dg), abs(db)))
+        return distance >= 42.0 || localContrast >= 34
+    }
+
+    private fun classifyDirection(samples: List<Int>, background: Rgb): CandleDirection {
+        if (samples.isEmpty()) return CandleDirection.NEUTRAL
+        val reds = samples.map { (it ushr 16) and 0xFF }.average()
+        val greens = samples.map { (it ushr 8) and 0xFF }.average()
+        val blues = samples.map { it and 0xFF }.average()
+        // Hue is deliberately not used for candle segmentation. If the camera/monitor
+        // color cast makes red-vs-green evidence weak, preserve the candle as neutral.
+        val redDelta = reds - background.r
+        val greenDelta = greens - background.g
+        return when {
+            greenDelta > redDelta * 1.12 && greenDelta > 18.0 -> CandleDirection.BULLISH
+            redDelta > greenDelta * 1.12 && redDelta > 18.0 -> CandleDirection.BEARISH
+            else -> CandleDirection.NEUTRAL
+        }
+    }
+
+    private fun splitWideRun(start: Int, end: Int, activity: IntArray, output: MutableList<IntRange>) {
+        val runWidth = end - start + 1
+        if (runWidth <= 16) {
+            output += start..end
+            return
+        }
+        if (runWidth < 20) return
+        var valley = -1
+        var valleyValue = Int.MAX_VALUE
+        for (candidate in (start + 2)..(end - 2)) {
+            if (activity[candidate] < valleyValue) {
+                valleyValue = activity[candidate]
+                valley = candidate
+            }
+        }
+        if (valley < 0) return
+        val leftPeak = (start..(valley - 1)).maxOfOrNull { activity[it] } ?: 0
+        val rightPeak = ((valley + 1)..end).maxOfOrNull { activity[it] } ?: 0
+        if (min(leftPeak, rightPeak) > 0 && valleyValue <= min(leftPeak, rightPeak) * 0.62) {
+            splitWideRun(start, valley - 1, activity, output)
+            splitWideRun(valley + 1, end, activity, output)
+        }
+    }
+}
