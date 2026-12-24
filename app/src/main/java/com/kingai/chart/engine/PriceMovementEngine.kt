@@ -283,39 +283,59 @@ object PriceMovementEngine {
         swings: List<SwingPoint>,
         structure: StructureState
     ): List<StructureEvent> {
-        if (swings.size < 3) return emptyList()
-        val events = ArrayList<StructureEvent>()
-        val lastHigh = swings.lastOrNull { it.type == PricePathVisionEngine.PivotType.HIGH }
-        val lastLow = swings.lastOrNull { it.type == PricePathVisionEngine.PivotType.LOW }
-        val latestX = swings.last().x
-        if (lastHigh != null) {
-            val breakPoint = points.firstOrNull { it.x > lastHigh.x && it.y < lastHigh.y }
-            if (breakPoint != null && breakPoint.x >= latestX) {
-                val trendUp = structure == StructureState.HIGHER_SWINGS
-                events += StructureEvent(
-                    if (trendUp) EventType.BOS else EventType.CHOCH,
-                    Direction.UP, breakPoint.x, breakPoint.y, lastHigh.x, lastHigh.y
-                )
+        if (swings.size < 4) return emptyList()
+
+        val highs = swings.filter { it.type == PricePathVisionEngine.PivotType.HIGH }
+        val lows = swings.filter { it.type == PricePathVisionEngine.PivotType.LOW }
+        if (highs.size < 2 || lows.size < 2) return emptyList()
+
+        // A trend continuation breaks the previous same-side swing. A reversal
+        // warning breaks the latest protected opposite-side swing. Looking only
+        // after the most recent pivot used to hide valid breaks that formed the
+        // pivot itself; the crossing must simply occur after the level it breaks.
+        val candidates = ArrayList<StructureEvent>()
+
+        fun crossing(level: SwingPoint, direction: Direction): PricePathVisionEngine.Point? =
+            points.asSequence()
+                .filter { it.x > level.x }
+                .firstOrNull { point ->
+                    if (direction == Direction.UP) point.y < level.y else point.y > level.y
+                }
+
+        when (structure) {
+            StructureState.HIGHER_SWINGS -> {
+                crossing(highs[highs.lastIndex - 1], Direction.UP)?.let { point ->
+                    val level = highs[highs.lastIndex - 1]
+                    candidates += StructureEvent(EventType.BOS, Direction.UP, point.x, point.y, level.x, level.y)
+                }
+                crossing(lows.last(), Direction.DOWN)?.let { point ->
+                    val level = lows.last()
+                    candidates += StructureEvent(EventType.CHOCH, Direction.DOWN, point.x, point.y, level.x, level.y)
+                }
             }
-        }
-        if (lastLow != null) {
-            val breakPoint = points.firstOrNull { it.x > lastLow.x && it.y > lastLow.y }
-            if (breakPoint != null && breakPoint.x >= latestX) {
-                val trendDown = structure == StructureState.LOWER_SWINGS
-                events += StructureEvent(
-                    if (trendDown) EventType.BOS else EventType.CHOCH,
-                    Direction.DOWN, breakPoint.x, breakPoint.y, lastLow.x, lastLow.y
-                )
+            StructureState.LOWER_SWINGS -> {
+                crossing(lows[lows.lastIndex - 1], Direction.DOWN)?.let { point ->
+                    val level = lows[lows.lastIndex - 1]
+                    candidates += StructureEvent(EventType.BOS, Direction.DOWN, point.x, point.y, level.x, level.y)
+                }
+                crossing(highs.last(), Direction.UP)?.let { point ->
+                    val level = highs.last()
+                    candidates += StructureEvent(EventType.CHOCH, Direction.UP, point.x, point.y, level.x, level.y)
+                }
             }
+            StructureState.MIXED, StructureState.INSUFFICIENT -> Unit
         }
-        return events
+
+        // Report only the latest visible structural crossing; older historical
+        // crossings are less useful and can clutter the compact chart overlay.
+        return candidates.maxByOrNull { it.x }?.let(::listOf) ?: emptyList()
     }
 
     private fun assessWaves(legs: List<MovementLeg>): List<WaveAssessment> {
         val impulses = ArrayList<MovementLeg>()
         return legs.map { leg ->
             val previous = impulses.lastOrNull { it.direction == leg.direction }
-            val weaker = previous != null &&
+            val weaker = leg.role == LegRole.ADVANCE && previous != null &&
                 (leg.amplitudePx < previous.amplitudePx * 0.88 ||
                     leg.speedPxPerBar < previous.speedPxPerBar * 0.82)
             if (leg.role == LegRole.ADVANCE) impulses += leg
@@ -337,7 +357,9 @@ object PriceMovementEngine {
         )
         val latest = impulses.last()
         val previous = impulses.dropLast(1).lastOrNull { it.direction == latest.direction }
-        val latestRetracement = legs.lastOrNull { it.role == LegRole.RETRACEMENT }?.retracementRatio
+        val latestRetracement = legs.lastOrNull {
+            it.role == LegRole.RETRACEMENT && it.start.x >= latest.end.x
+        }?.retracementRatio
         if (previous == null) return BehaviorSummary(
             BehaviorState.INSUFFICIENT, latest.relativeStrength, null, latestRetracement, false,
             "موج پیشروی قبلی در همین جهت برای مقایسه وجود ندارد."
