@@ -643,12 +643,6 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     }
 }
 
-private fun runtimeTierLabel(tier: com.kingai.chart.engine.ComputeTier): String = when (tier) {
-    com.kingai.chart.engine.ComputeTier.LITE -> "حالت سبک"
-    com.kingai.chart.engine.ComputeTier.BALANCED -> "حالت متعادل"
-    com.kingai.chart.engine.ComputeTier.HIGH -> "حالت پیشرفته"
-}
-
 private fun decodeImageForAnalysis(
     context: android.content.Context,
     uri: Uri,
@@ -902,7 +896,7 @@ private fun GuardResultCard(report: ChartAnalysisResult, palette: Palette) {
     SectionCard(heading, guard.reason, palette, accent)
     SectionCard(
         "کیفیت تصویر و تشخیص کندل",
-        "خوانایی تخمینی تصویر: ${guard.qualityScore} از ۱۰۰  •  امتیاز هندسی تشخیص کندل: ${guard.candleDetectionScore} از ۱۰۰  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}  •  جهت نامشخص: ${guard.neutralCandles}\nاین امتیازها شاخص فنی تخمینی هستند، نه احتمال صحت تحلیل.",
+        "خوانایی تخمینی تصویر: ${guard.qualityScore} از ۱۰۰  •  اطمینان شمارش کندل: ${guard.candleDetectionScore} از ۱۰۰  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}  •  جهت نامشخص: ${guard.neutralCandles}\nاین امتیازها شاخص فنی تخمینی هستند، نه احتمال صحت تحلیل.",
         palette,
         accent
     )
@@ -1008,7 +1002,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
         } catch (_: Exception) {
             bitmap = null
             analysis = null
-            status = "در استخراج مسیر قیمت خطایی رخ داد؛ تصویر دیگری را امتحان کن."
+            status = "در بررسی ساختار بازار خطایی رخ داد؛ تصویر دیگری را امتحان کن."
         } finally {
             isAnalyzing = false
         }
