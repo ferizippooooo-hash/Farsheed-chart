@@ -55,6 +55,21 @@ class CandleVisionEngineTest {
     }
 
     @Test
+    fun countsCloselySpacedCandlesWithoutMergingThem() {
+        val image = chartImage(
+            count = 30,
+            colorFor = { index -> if (index % 2 == 0) 0xFF35B8A8.toInt() else 0xFFE86A62.toInt() },
+            bodyHeightFor = { 4 },
+            spacing = 6
+        )
+
+        val result = CandleVisionEngine.analyze(image)
+
+        assertTrue(result.accepted)
+        assertEquals(30, result.candles.size)
+    }
+
+    @Test
     fun keepsOnePixelWideCandlesButDoesNotInventBodyAndWickSeparation() {
         val image = chartImage(
             count = 20,
@@ -122,7 +137,8 @@ class CandleVisionEngineTest {
         count: Int,
         colorFor: (Int) -> Int,
         bodyHeightFor: (Int) -> Int,
-        bodyWidth: Int = 5
+        bodyWidth: Int = 5,
+        spacing: Int = 14
     ): PixelImage {
         val width = 520
         val height = 280
@@ -133,7 +149,7 @@ class CandleVisionEngineTest {
         }
 
         for (index in 0 until count) {
-            val center = 18 + index * 14
+            val center = 18 + index * spacing
             val top = 72 + (index % 5) * 5
             val bottom = top + 44 + (index % 4) * 3
             val bodyHeight = bodyHeightFor(index).coerceAtLeast(1)
