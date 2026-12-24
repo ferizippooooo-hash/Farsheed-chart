@@ -253,7 +253,10 @@ object CandleVisionEngine {
         }
 
         // Separate touching bodies only when two distinct wick-activity peaks are visible.
-        // A single wide candle has one peak and therefore remains one candidate.
+        // A single wide candle has one peak; a line trace has nearly uniform column activity.
+        val runActivity = (start..end).map { activity[it] }.sorted()
+        val baselineActivity = runActivity[runActivity.size / 2].coerceAtLeast(1)
+        val peakThreshold = max(2, (baselineActivity * 1.35).toInt())
         val peaks = ArrayList<Int>()
         var x = start + 1
         while (x < end) {
@@ -264,7 +267,7 @@ object CandleVisionEngine {
                 }
                 if (plateauEnd < end && activity[plateauEnd] > activity[plateauEnd + 1]) {
                     val peak = (x + plateauEnd) / 2
-                    if (activity[peak] >= 2) peaks += peak
+                    if (activity[peak] >= peakThreshold) peaks += peak
                 }
                 x = plateauEnd + 1
             } else {
