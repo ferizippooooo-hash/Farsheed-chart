@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 
 /**
  * Lightweight, deterministic first-pass chart detector.
- * It intentionally supports common red/green candlestick screenshots only.
+ * Candle geometry is extracted independently of hue; color is used only to estimate direction.
  * No ML classifier is embedded or implied by this implementation.
  */
 object ChartVisionEngine {
@@ -108,6 +108,7 @@ object ChartVisionEngine {
     }
 
     private fun evaluateGuard(image: PixelImage, candles: List<CandidateCandle>): ChartGuardResult {
+        val imageScore = imageReadabilityScore(image)
         val bullish = candles.count { it.direction == CandleDirection.BULLISH }
         val bearish = candles.count { it.direction == CandleDirection.BEARISH }
         val neutral = candles.size - bullish - bearish
@@ -115,9 +116,10 @@ object ChartVisionEngine {
 
         if (image.width < 320 || image.height < 200) {
             return ChartGuardResult(
-                ChartGuardStatus.REJECTED_LOW_QUALITY, 0,
+                ChartGuardStatus.REJECTED_LOW_QUALITY, imageScore,
                 "وضوح تصویر برای استخراج کندل‌ها کافی نیست. تصویر کامل‌تر و باکیفیت‌تری انتخاب کن.",
-                candles.size, bullish, bearish, neutral
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = 0
             )
         }
         if (candles.size < 8) {
@@ -127,7 +129,12 @@ object ChartVisionEngine {
             } else {
                 "چند شکل شبیه کندل دیده شد، اما تعداد یا وضوح آن‌ها برای تحلیل کافی نیست."
             }
-            return ChartGuardResult(status, 0, reason, candles.size, bullish, bearish, neutral)
+            val partialDetectionScore = if (candles.isEmpty()) 0
+                else (candles.map { it.confidence }.average() * 100).toInt().coerceIn(0, 100)
+            return ChartGuardResult(
+                status, imageScore, reason, candles.size, bullish, bearish, neutral,
+                candleDetectionScore = partialDetectionScore
+            )
         }
 
         val meanDetectionConfidence = candles.map { it.confidence }.average()
@@ -135,9 +142,10 @@ object ChartVisionEngine {
         if (meanDetectionConfidence < 0.48 || lowConfidenceFraction > 0.55) {
             return ChartGuardResult(
                 ChartGuardStatus.REJECTED_LOW_QUALITY,
-                (meanDetectionConfidence * 100).toInt().coerceIn(0, 100),
+                imageScore,
                 "تعداد قابل‌توجهی شکل کندلی دیده شد، اما جداسازی بدنه و سایه برای تحلیل قابل اتکا نیست. تصویر واضح‌تر یا بزرگ‌تری ارسال کن.",
-                candles.size, bullish, bearish, neutral
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = (meanDetectionConfidence * 100).toInt().coerceIn(0, 100)
             )
         }
 
@@ -161,6 +169,49 @@ object ChartVisionEngine {
         if (wickFraction < 0.18 || medianBodyRatio > 0.96) {
             return ChartGuardResult(
                 ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
+                imageScore,
+                "ستون‌های رنگی دیده شدند، اما سایه‌های کندلیِ کافی برای تأیید نمودار پیدا نشد؛ ممکن است تصویر مربوط به هیستوگرام یا ابزار دیگری باشد.",
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = 35
+            )
+        }
+
+        var score = 0.0
+        score += when {
+            candles.size >= 35 -> 0.42
+            candles.size >= 20 -> 0.38
+            candles.size >= 12 -> 0.34
+            else -> 0.27
+        }
+        score += if (bullish >= 2 && bearish >= 2) 0.16 else 0.09
+        score += when {
+            gapCv <= 0.45 -> 0.16
+            gapCv <= 0.75 -> 0.11
+            gapCv <= 1.05 -> 0.05
+            else -> 0.0
+        }
+        score += when {
+            widthCv <= 0.45 -> 0.10
+            widthCv <= 0.80 -> 0.06
+            else -> 0.0
+        }
+        score += if (medianBodyRatio in 0.12..0.88) 0.10 else 0.04
+        score += if (wickFraction >= 0.55) 0.06 else 0.02
+        score += if (aspect in 0.65..3.2) 0.06 else 0.0
+
+        val detectionScore = (score * 100).toInt().coerceIn(0, 100)
+        val status = if (detectionScore >= 56 && candles.size >= 10) ChartGuardStatus.ACCEPTED
+        else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+        val reason = if (status == ChartGuardStatus.ACCEPTED) {
+            "الگوی کندل‌های رنگی با نظم کافی شناسایی شد. تحلیل فقط بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
+        } else {
+            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت استخراج کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
+        }
+        return ChartGuardResult(
+            status, imageScore, reason, candles.size, bullish, bearish, neutral,
+            candleDetectionScore = detectionScore
+        )
+    }artGuardStatus.UNSUPPORTED_CANDLE_STYLE,
                 35,
                 "ستون‌های رنگی دیده شدند، اما سایه‌های کندلیِ کافی برای تأیید نمودار پیدا نشد؛ ممکن است تصویر مربوط به هیستوگرام یا ابزار دیگری باشد.",
                 candles.size, bullish, bearish, neutral

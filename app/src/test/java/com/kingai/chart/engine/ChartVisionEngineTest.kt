@@ -15,7 +15,8 @@ class ChartVisionEngineTest {
         assertTrue("Expected at least 30 candles, got ${result.guard.detectedCandleCount}", result.guard.detectedCandleCount >= 30)
         assertNotNull(result.metrics)
         assertNotNull(result.metrics?.rsi14)
-        assertTrue(result.guard.qualityScore >= 56)
+        assertTrue(result.guard.qualityScore in 0..100)
+        assertTrue(result.guard.candleDetectionScore >= 56)
     }
 
     @Test
@@ -28,6 +29,7 @@ class ChartVisionEngineTest {
         assertTrue(result.guard.detectedCandleCount >= 30)
         assertTrue(result.guard.bullishCandles > 0)
         assertTrue(result.guard.bearishCandles > 0)
+        assertTrue(result.guard.candleDetectionScore >= 56)
     }
 
     @Test

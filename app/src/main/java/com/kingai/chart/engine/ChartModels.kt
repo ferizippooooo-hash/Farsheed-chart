@@ -37,13 +37,15 @@ data class ExtractedCandle(
 
 data class ChartGuardResult(
     val status: ChartGuardStatus,
-    /** Heuristic extraction-quality score, not a probability that the trend is correct. */
+    /** Heuristic image-readability score, not a probability that the analysis is correct. */
     val qualityScore: Int,
     val reason: String,
     val detectedCandleCount: Int,
     val bullishCandles: Int,
     val bearishCandles: Int,
-    val neutralCandles: Int
+    val neutralCandles: Int,
+    /** Heuristic candle-geometry score; not a probability of a correct analysis. */
+    val candleDetectionScore: Int = 0
 ) {
     val accepted: Boolean get() = status == ChartGuardStatus.ACCEPTED
 }

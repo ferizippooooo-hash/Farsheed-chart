@@ -596,8 +596,8 @@ private fun GuardResultCard(report: ChartAnalysisResult, palette: Palette) {
     }
     SectionCard(heading, guard.reason, palette, accent)
     SectionCard(
-        "کیفیت استخراج تصویر",
-        "${guard.qualityScore} از ۱۰۰ (امتیاز فنیِ استخراج، نه احتمال صحت تحلیل)  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}",
+        "کیفیت تصویر و تشخیص کندل",
+        "خوانایی تصویر: ${guard.qualityScore} از ۱۰۰  •  اطمینان تشخیص کندل: ${guard.candleDetectionScore} از ۱۰۰  •  ${guard.detectedCandleCount} کندل  •  سبز: ${guard.bullishCandles}  •  قرمز: ${guard.bearishCandles}  •  نامشخص: ${guard.neutralCandles}",
         palette,
         accent
     )
