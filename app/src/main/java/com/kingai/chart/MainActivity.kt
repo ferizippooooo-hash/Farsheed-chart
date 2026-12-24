@@ -819,7 +819,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
                     "رویدادهای هندسی ساختار",
                     report.events.joinToString("\n") { event ->
                         val direction = if (event.direction == PriceMovementEngine.Direction.UP) "صعودی" else "نزولی"
-                        "${if (event.type == PriceMovementEngine.EventType.BOS) "BOS" else "CHoCH"} $direction"
+                        "${when (event.type) { PriceMovementEngine.EventType.BOS -> "BOS"; PriceMovementEngine.EventType.CHOCH -> "CHoCH"; PriceMovementEngine.EventType.FAILED_BREAKOUT -> "شکست ناموفق" }} $direction"
                     },
                     palette,
                     palette.accent
