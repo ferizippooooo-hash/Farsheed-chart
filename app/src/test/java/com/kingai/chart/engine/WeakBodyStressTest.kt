@@ -1,7 +1,6 @@
 package com.kingai.chart.engine
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -79,12 +78,12 @@ class WeakBodyStressTest {
         """.trimIndent()
 
         assertEquals(report, 100, expectedTotal)
-        assertEquals(report, "All 100 weak-body candles should be found", 100, matchedTotal)
-        assertEquals(report, "No unrelated candidates should be invented", 0, extraTotal)
-        assertEquals(report, "Every detected target must remain weak-body", 0, weakClassificationMisses)
-        assertEquals(report, "Geometrically doji samples must remain doji", 0, dojiClassificationMisses)
-        assertEquals(report, "Readable thin bodies must retain measurable geometry", 0, geometryAmbiguousTotal)
-        assertEquals(report, "Detected body heights should match raster ground truth", 0, bodyHeightMismatches)
+        assertEquals("All 100 weak-body candles should be found. $report", 100, matchedTotal)
+        assertEquals("No unrelated candidates should be invented. $report", 0, extraTotal)
+        assertEquals("Every detected target must remain weak-body. $report", 0, weakClassificationMisses)
+        assertEquals("Geometrically doji samples must remain doji. $report", 0, dojiClassificationMisses)
+        assertEquals("Readable thin bodies must retain measurable geometry. $report", 0, geometryAmbiguousTotal)
+        assertEquals("Detected body heights should match raster ground truth. $report", 0, bodyHeightMismatches)
     }
 
     private data class Theme(
