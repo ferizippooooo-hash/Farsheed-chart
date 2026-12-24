@@ -179,8 +179,11 @@ object ChartVisionEngine {
             } else {
                 "چند شکل شبیه کندل دیده شد، اما تعداد یا وضوح آن‌ها برای تحلیل کافی نیست."
             }
+            // A high confidence on a tiny set of candidates is not evidence that the
+            // chart was comprehensively detected. Keep this partial/insufficient result
+            // visibly capped instead of reporting a misleading near-perfect score.
             val partialDetectionScore = if (candles.isEmpty()) 0
-                else (candles.map { it.confidence }.average() * 100).toInt().coerceIn(0, 100)
+                else (candles.map { it.confidence }.average() * 40).toInt().coerceIn(0, 40)
             return ChartGuardResult(
                 status, imageScore, reason, candles.size, bullish, bearish, neutral,
                 candleDetectionScore = partialDetectionScore
