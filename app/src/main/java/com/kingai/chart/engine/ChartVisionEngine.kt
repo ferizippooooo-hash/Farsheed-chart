@@ -65,7 +65,9 @@ object ChartVisionEngine {
                 high = -candle.highY.toDouble(),
                 low = -candle.lowY.toDouble(),
                 close = -closeY,
-                direction = candle.direction,
+                // A geometrically confirmed doji has no bullish/bearish body direction,
+                // even if its wick pixels carry a colored hue.
+                direction = if (candle.isDoji) CandleDirection.NEUTRAL else candle.direction,
                 bodyHeight = candle.bodyHeightPx,
                 fullRange = candle.lowY - candle.highY + 1,
                 width = candle.right - candle.left + 1,
