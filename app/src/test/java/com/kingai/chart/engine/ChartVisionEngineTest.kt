@@ -182,8 +182,10 @@ class ChartVisionEngineTest {
             val open = if (i == 0) 83.0 else previousClose
             val close = if (i in dojiIndices) open
                 else open + if (i % 5 == 0) -1.35 else 1.55 + (i % 3) * 0.12
-            val high = max(open, close) + 2.2 + (i % 3) * 0.35
-            val low = min(open, close) - 2.0 - (i % 4) * 0.25
+            // A doji has a near-zero open/close body but still needs enough wick
+            // pixels in this synthetic raster to preserve that ratio after rounding.
+            val high = max(open, close) + if (i in dojiIndices) 4.5 else 2.2 + (i % 3) * 0.35
+            val low = min(open, close) - if (i in dojiIndices) 4.5 else 2.0 + (i % 4) * 0.25
             val bullish = close >= open
             val color = when {
                 i in neutralCandleIndices -> 0xFFB0B0B0.toInt()
