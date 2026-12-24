@@ -1,10 +1,17 @@
 package com.kingai.chart
 
 import android.content.Intent
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
@@ -46,7 +53,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Locale
 import kotlin.math.max
 import com.kingai.chart.engine.AdaptiveRuntimeEngine
@@ -597,6 +606,168 @@ private fun decodeImageForAnalysis(
     return scaled
 }
 
+private fun decodeImageForExport(
+    context: android.content.Context,
+    uri: Uri,
+    maxDimension: Int = 2048
+): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDimension * 2) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inJustDecodeBounds = false
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val decoded = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: return null
+    val largest = max(decoded.width, decoded.height)
+    if (largest <= maxDimension) return decoded
+
+    val scale = maxDimension.toFloat() / largest.toFloat()
+    val scaled = Bitmap.createScaledBitmap(
+        decoded,
+        (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1),
+        true
+    )
+    if (scaled !== decoded) decoded.recycle()
+    return scaled
+}
+
+private fun renderMarketStructureBitmap(
+    source: Bitmap,
+    report: PriceMovementEngine.Result,
+    analysisWidth: Int,
+    analysisHeight: Int
+): Bitmap {
+    val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        ?: throw IOException("Could not create annotated bitmap")
+    val canvas = AndroidCanvas(output)
+    val sx = source.width.toFloat() / analysisWidth.toFloat()
+    val sy = source.height.toFloat() / analysisHeight.toFloat()
+    val scale = (sx + sy) / 2f
+
+    val zoneFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val zoneLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1.4f, 1.4f * scale)
+    }
+    report.zones.forEach { zone ->
+        val tint = if (zone.type == PriceMovementEngine.ZoneType.SUPPORT) {
+            android.graphics.Color.rgb(53, 217, 154)
+        } else {
+            android.graphics.Color.rgb(255, 182, 77)
+        }
+        zoneFill.color = (0x22000000 or (tint and 0x00FFFFFF))
+        zoneLine.color = (0xCC000000.toInt() or (tint and 0x00FFFFFF))
+        val left = zone.firstTouchX * sx
+        val right = zone.endX * sx
+        val top = zone.topY.toFloat() * sy
+        val bottom = zone.bottomY.toFloat() * sy
+        canvas.drawRect(RectF(left, top, right, bottom), zoneFill)
+        canvas.drawLine(left, zone.centerY.toFloat() * sy, right, zone.centerY.toFloat() * sy, zoneLine)
+    }
+
+    val pathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB848E0C2.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = max(1.35f, 1.35f * scale)
+    }
+    report.path.zipWithNext().forEach { (first, second) ->
+        canvas.drawLine(
+            first.x * sx, first.y.toFloat() * sy,
+            second.x * sx, second.y.toFloat() * sy, pathPaint
+        )
+    }
+
+    report.lines.forEach { line ->
+        val color = if (line.direction == PriceMovementEngine.Direction.UP) {
+            0xFF25E0A0.toInt()
+        } else {
+            0xFFFF657A.toInt()
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = (if (line.isMajor) 3.2f else 2f) * scale
+        }
+        canvas.drawLine(
+            line.x1 * sx, line.y1.toFloat() * sy,
+            line.x2 * sx, line.y2.toFloat() * sy, paint
+        )
+    }
+
+    report.markers.forEach { marker ->
+        val color = if (marker.type == PricePathVisionEngine.PivotType.HIGH) {
+            0xFFFFB64D.toInt()
+        } else {
+            0xFF43D9FF.toInt()
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
+        canvas.drawCircle(
+            marker.x * sx, marker.y.toFloat() * sy,
+            (if (marker.isMajor) 5f else 3.5f) * scale, paint
+        )
+    }
+
+    report.events.forEach { event ->
+        val color = if (event.direction == PriceMovementEngine.Direction.UP) {
+            0xFF25E0A0.toInt()
+        } else {
+            0xFFFF657A.toInt()
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * scale
+        }
+        canvas.drawLine(
+            event.brokenSwingX * sx, event.brokenLevelY.toFloat() * sy,
+            event.x * sx, event.brokenLevelY.toFloat() * sy, paint
+        )
+    }
+    return output
+}
+
+private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "CHARTROO_${System.currentTimeMillis()}.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CHARTROO")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ?: throw IOException("Could not create gallery entry")
+    try {
+        val stream = context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Could not open gallery output stream")
+        stream.use {
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+                throw IOException("Could not encode annotated chart")
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val completed = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            context.contentResolver.update(uri, completed, null, null)
+        }
+        return uri
+    } catch (error: Exception) {
+        context.contentResolver.delete(uri, null, null)
+        throw error
+    }
+}
+
 @Composable
 private fun ZoomableImageDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
     var scale by remember(bitmap) { mutableFloatStateOf(1f) }
@@ -701,6 +872,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
     var showFullScreen by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("یک تصویر واضح از نمودار انتخاب کن تا ساختار بازار بررسی شود.") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -857,6 +1030,51 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             }
             if (showFullScreen) ZoomableImageDialog(image) { showFullScreen = false }
             Text("برای مشاهده جزئیات، تصویر را لمس کن و با دو انگشت بزرگ‌نمایی کن.", color = palette.muted, fontSize = 11.sp)
+        }
+
+        if (image != null && report != null && report.accepted) {
+            Button(
+                onClick = {
+                    val sourceUri = selectedUri
+                    val currentReport = report
+                    val currentImage = image
+                    if (sourceUri != null) {
+                        isSaving = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val source = decodeImageForExport(context, sourceUri)
+                                        ?: throw IOException("Could not decode original chart image")
+                                    val rendered = try {
+                                        renderMarketStructureBitmap(
+                                            source, currentReport, currentImage.width, currentImage.height
+                                        )
+                                    } finally {
+                                        source.recycle()
+                                    }
+                                    try {
+                                        saveBitmapToGallery(context, rendered)
+                                    } finally {
+                                        rendered.recycle()
+                                    }
+                                }
+                                status = "تصویر اصلی همراه با علامت‌گذاری‌های تحلیل در پوشه Pictures/CHARTROO ذخیره شد."
+                            } catch (_: OutOfMemoryError) {
+                                status = "حافظه کافی برای ذخیره تصویر با وضوح بالا وجود نداشت. تصویر کوچک‌تری انتخاب کن."
+                            } catch (_: Exception) {
+                                status = "ذخیره تصویر انجام نشد. فضای ذخیره‌سازی و دسترسی گالری را بررسی کن."
+                            } finally {
+                                isSaving = false
+                            }
+                        }
+                    }
+                },
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (isSaving) "در حال ذخیره تصویر..." else "ذخیره تصویر تحلیل‌شده در گالری")
+            }
         }
 
         Text(status, color = palette.muted, fontSize = 12.sp)
