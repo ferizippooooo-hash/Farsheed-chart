@@ -1,6 +1,6 @@
 package com.kingai.chart.engine
 
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -81,18 +81,24 @@ class WeakBodyStressTest {
             dojiClassificationMisses=$dojiClassificationMisses
             geometryAmbiguous=$geometryAmbiguousTotal
             bodyHeightMismatches=$bodyHeightMismatches
+            rejectedThemes=$rejectedThemes
+            averageDetectionConfidence=${confidenceValues.average()}
+            categoryBreakdown:
+            ${categoryStats.entries.joinToString("\n") { entry ->
+                "${entry.key}: matched=${entry.value[0]}, missing=${entry.value[1]}, weakMiss=${entry.value[2]}, dojiMiss=${entry.value[3]}"
+            }}
             themes:
             ${allDiagnostics.joinToString("\n")}
         """.trimIndent()
 
-        assertEquals(report, 100, expectedTotal)
-        assertEquals("Every 20-candle chart should pass the detector acceptance gate. $report", 0, rejectedThemes)
-        assertEquals("All 100 weak-body candles should be found. $report", 100, matchedTotal)
-        assertEquals("No unrelated candidates should be invented. $report", 0, extraTotal)
-        assertEquals("Every detected target must remain weak-body. $report", 0, weakClassificationMisses)
-        assertEquals("Geometrically doji samples must remain doji. $report", 0, dojiClassificationMisses)
-        assertEquals("Readable thin bodies must retain measurable geometry. $report", 0, geometryAmbiguousTotal)
-        assertEquals("Detected body heights should match raster ground truth. $report", 0, bodyHeightMismatches)
+        assertTrue(report, expectedTotal == 100)
+        assertTrue("Every 20-candle chart should pass the detector acceptance gate. $report", rejectedThemes == 0)
+        assertTrue("All 100 weak-body candles should be found. $report", matchedTotal == 100)
+        assertTrue("No unrelated candidates should be invented. $report", extraTotal == 0)
+        assertTrue("Every detected target must remain weak-body. $report", weakClassificationMisses == 0)
+        assertTrue("Geometrically doji samples must remain doji. $report", dojiClassificationMisses == 0)
+        assertTrue("Readable thin bodies must retain measurable geometry. $report", geometryAmbiguousTotal == 0)
+        assertTrue("Detected body heights should match raster ground truth. $report", bodyHeightMismatches == 0)
     }
 
     private data class Theme(
