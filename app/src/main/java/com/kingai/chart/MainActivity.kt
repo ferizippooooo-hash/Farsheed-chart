@@ -451,12 +451,75 @@ private fun SectionCard(title: String, detail: String, palette: Palette, accent:
     }
 }
 
+private data class ChartTimeframe(val label: String, val minutes: Int)
+
+private val CHART_TIMEFRAMES = listOf(
+    ChartTimeframe("1m", 1),
+    ChartTimeframe("3m", 3),
+    ChartTimeframe("5m", 5),
+    ChartTimeframe("15m", 15),
+    ChartTimeframe("30m", 30),
+    ChartTimeframe("1h", 60),
+    ChartTimeframe("4h", 240),
+    ChartTimeframe("1D", 1440)
+)
+
+@Composable
+private fun ChartTimeframePicker(
+    selected: String?,
+    onSelected: (String) -> Unit,
+    minimumMinutes: Int,
+    minimumLabel: String,
+    palette: Palette
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = CHART_TIMEFRAMES.firstOrNull { it.label == selected }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(selectedOption?.let { "تایم‌فریم تصویر: ${it.label}" } ?: "انتخاب تایم‌فریم تصویر")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            CHART_TIMEFRAMES.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (option.minutes < minimumMinutes) "${option.label} — خارج از محدوده"
+                            else option.label
+                        )
+                    },
+                    onClick = {
+                        onSelected(option.label)
+                        expanded = false
+                    }
+                )
+            }
+        }
+        Text(
+            selectedOption?.let {
+                if (it.minutes < minimumMinutes) {
+                    "این بخش فقط از تایم‌فریم $minimumLabel به بالا پشتیبانی می‌کند."
+                } else {
+                    "تایم‌فریم انتخابی باید با نوشته واضح روی خود تصویر مطابقت داشته باشد."
+                }
+            } ?: "تایم‌فریم را از روی نوشته نمودار انتخاب کن؛ اگر مشخص یا خوانا نیست، تصویر دیگری بفرست.",
+            color = if (selectedOption != null && selectedOption.minutes < minimumMinutes) palette.secondary else palette.muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
 @Composable
 private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
     val context = LocalContext.current
     val hardwareSnapshot = remember(context) { AndroidHardwareProfileProvider.read(context) }
     val runtimeBudget = remember(hardwareSnapshot) { AdaptiveRuntimeEngine.select(hardwareSnapshot) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedTimeframe by remember { mutableStateOf<String?>(null) }
+    val selectedTimeframeMinutes = CHART_TIMEFRAMES.firstOrNull { it.label == selectedTimeframe }?.minutes ?: 0
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<ChartAnalysisResult?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
@@ -522,8 +585,16 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
             "ابتدا بررسی می‌کنیم تصویر برای تحلیل نمودار مناسب و خواناست. اگر اطلاعات کافی نباشد، از ارائه نتیجه نامطمئن خودداری می‌کنیم.",
             palette
         )
+        ChartTimeframePicker(
+            selected = selectedTimeframe,
+            onSelected = { selectedTimeframe = it },
+            minimumMinutes = 15,
+            minimumLabel = "۱۵ دقیقه",
+            palette = palette
+        )
         Button(
             onClick = { picker.launch(arrayOf("image/*")) },
+            enabled = selectedTimeframeMinutes >= 15,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) { Text("انتخاب تصویر از گالری") }
@@ -557,8 +628,8 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
 
         Text(status, color = palette.muted, fontSize = 12.sp)
         SectionCard(
-            "مرزهای نسخه ۰.۸.۰",
-            "این نسخه فقط نمودارهای کندلی رایج با کندل‌های سبز/قرمز را به‌صورت تصویری بررسی می‌کند. قیمت عددی، نام دارایی و تایم‌فریم از روی محور به‌طور قطعی خوانده نمی‌شوند؛ بنابراین هیچ نقطه ورود، حدضرر، تارگت یا سیگنال قطعی ساخته نمی‌شود.",
+            "شرایط تصویر برای تحلیل روند",
+            "برای این بخش حداقل تایم‌فریم ۱۵ دقیقه است. تایم‌فریم را مطابق نوشته واضح روی نمودار انتخاب کن. این بخش روند و رفتار قابل مشاهده را بررسی می‌کند و سیگنال معاملاتی صادر نمی‌کند.",
             palette,
             palette.secondary
         )
@@ -869,6 +940,8 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
     val hardware = remember(context) { AndroidHardwareProfileProvider.read(context) }
     val budget = remember(hardware) { AdaptiveRuntimeEngine.select(hardware) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedTimeframe by remember { mutableStateOf<String?>(null) }
+    val selectedTimeframeMinutes = CHART_TIMEFRAMES.firstOrNull { it.label == selectedTimeframe }?.minutes ?: 0
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<PriceMovementEngine.Result?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
@@ -882,7 +955,7 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             selectedUri = uri
             bitmap = null
             analysis = null
-            status = "تصویر دریافت شد؛ در حال استخراج مسیر قیمت..."
+            status = "تصویر دریافت شد؛ در حال بررسی ساختار بازار..."
         }
     }
 
@@ -933,8 +1006,16 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
             "تصویر نمودار را ارسال کن تا سقف‌ها، کف‌ها، نواحی حمایت و مقاومت و تغییرات ساختار بررسی شوند. نمودارهای کندلی و خطی قابل بررسی‌اند؛ تصاویر شلوغ یا کم‌وضوح ممکن است نتیجه قابل اتکا ندهند.",
             palette
         )
+        ChartTimeframePicker(
+            selected = selectedTimeframe,
+            onSelected = { selectedTimeframe = it },
+            minimumMinutes = 30,
+            minimumLabel = "۳۰ دقیقه",
+            palette = palette
+        )
         Button(
             onClick = { picker.launch(arrayOf("image/*")) },
+            enabled = selectedTimeframeMinutes >= 30,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) { Text("انتخاب تصویر برای تحلیل ساختار") }
