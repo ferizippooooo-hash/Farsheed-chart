@@ -535,8 +535,14 @@ private fun AnalysisScreen(palette: Palette, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(selectedUri) {
+    LaunchedEffect(selectedUri, selectedTimeframe) {
         val uri = selectedUri ?: return@LaunchedEffect
+        if (selectedTimeframeMinutes < 15) {
+            result = null
+            isAnalyzing = false
+            status = "برای تحلیل روند، تصویر باید حداقل تایم‌فریم ۱۵ دقیقه داشته باشد."
+            return@LaunchedEffect
+        }
         isAnalyzing = true
         result = null
         bitmap = null
@@ -959,8 +965,14 @@ private fun MarketStructureScreen(palette: Palette, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(selectedUri) {
+    LaunchedEffect(selectedUri, selectedTimeframe) {
         val uri = selectedUri ?: return@LaunchedEffect
+        if (selectedTimeframeMinutes < 30) {
+            analysis = null
+            isAnalyzing = false
+            status = "برای تشخیص ساختار بازار، تصویر باید حداقل تایم‌فریم ۳۰ دقیقه داشته باشد."
+            return@LaunchedEffect
+        }
         isAnalyzing = true
         bitmap = null
         analysis = null
