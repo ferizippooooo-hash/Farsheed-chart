@@ -55,6 +55,29 @@ class PriceMovementEngineTest {
     }
 
     @Test
+    fun classifiesDowntrendRalliesAsRetracements() {
+        val result = PriceMovementEngine.analyze(pathResult(listOf(
+            pivot(10, 40.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(60, 100.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(100, 70.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(160, 130.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(200, 90.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(260, 160.0, PricePathVisionEngine.PivotType.LOW)
+        )))
+        assertEquals(PriceMovementEngine.StructureState.LOWER_SWINGS, result.structure)
+        assertEquals(
+            listOf(
+                PriceMovementEngine.LegRole.ADVANCE,
+                PriceMovementEngine.LegRole.RETRACEMENT,
+                PriceMovementEngine.LegRole.ADVANCE,
+                PriceMovementEngine.LegRole.RETRACEMENT
+            ),
+            result.legs.map { it.role }
+        )
+        assertEquals(0.5, result.legs[1].retracementRatio!!, 0.0001)
+    }
+
+    @Test
     fun refusesToInventMovementsWhenPathIsNotAccepted() {
         val result = PriceMovementEngine.analyze(
             PricePathVisionEngine.Result(emptyList(), emptyList(), 0, 0, 0, 0, 0.0, false)
