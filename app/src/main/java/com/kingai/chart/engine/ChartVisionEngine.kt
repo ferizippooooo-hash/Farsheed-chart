@@ -247,8 +247,11 @@ object ChartVisionEngine {
         val detectionScore = (score * 100).toInt().coerceIn(0, 100)
         val status = if (detectionScore >= 56 && candles.size >= 10)
             ChartGuardStatus.ACCEPTED else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+        val neutralNote = if (neutral > 0) {
+            " $neutral کندل با جهت نامشخص هم در شمارش لحاظ شده‌اند؛ جهت آن‌ها قطعی نیست."
+        } else ""
         val reason = if (status == ChartGuardStatus.ACCEPTED) {
-            "الگوی هندسی کندل‌ها با نظم کافی شناسایی شد. رنگ فقط برای تخمین جهت استفاده می‌شود و تحلیل بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
+            "نمودار کندلی با وضوح کافی شناسایی شد.$neutralNote تحلیل فقط بر اساس بخش قابل مشاهده تصویر انجام می‌شود."
         } else {
             "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت تشخیص کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
         }
