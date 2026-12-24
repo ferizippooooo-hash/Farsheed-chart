@@ -171,7 +171,9 @@ object PriceMovementEngine {
         if (maximumConsecutiveAmbiguous > 1) return zoomMessage
 
         val readable = candles.filterNot { it in ambiguous }
-        if (readable.size < 12 || readable.map { it.confidence }.average() < 0.52) {
+        // Eight clearly readable candles may enter structural evaluation.
+        // The later swing-count checks still prevent unsupported structure/zones.
+        if (readable.size < 8 || readable.map { it.confidence }.average() < 0.52) {
             return zoomMessage
         }
 
