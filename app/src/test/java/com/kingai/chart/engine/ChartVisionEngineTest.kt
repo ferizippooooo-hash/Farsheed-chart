@@ -58,6 +58,16 @@ class ChartVisionEngineTest {
         assertTrue(result.guard.qualityScore in 0..100)
     }
 
+
+    @Test
+    fun acceptsWicklessCandlesWhenTheirRangesDoNotShareHistogramBaseline() {
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(wickless = true)
+        )
+        assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
+        assertTrue(result.guard.detectedCandleCount >= 30)
+    }
+
     @Test
     fun rejectsOrdinaryFlatImage() {
         val image = PixelImage(480, 300, IntArray(480 * 300) { 0xFF20252D.toInt() })
@@ -111,7 +121,8 @@ class ChartVisionEngineTest {
         bearishColor: Int = 0xFFEF5350.toInt(),
         bodyWidth: Int = 5,
         neutralCandleIndices: Set<Int> = emptySet(),
-        dojiIndices: Set<Int> = emptySet()
+        dojiIndices: Set<Int> = emptySet(),
+        wickless: Boolean = false
     ): PixelImage {
         val width = 540
         val height = 320
@@ -140,12 +151,15 @@ class ChartVisionEngineTest {
             val lowY = yFor(low)
             val bodyTop = min(yFor(open), yFor(close))
             val bodyBottom = max(yFor(open), yFor(close))
-            for (y in highY..lowY) pixels[y * width + centerX] = color
+            if (!wickless) {
+                for (y in highY..lowY) pixels[y * width + centerX] = color
+            }
             val bodyLeft = centerX - bodyWidth / 2
             val bodyRight = bodyLeft + bodyWidth - 1
-            val drawnBodyBottom = if (i in dojiIndices) bodyTop else max(bodyTop + 1, bodyBottom)
+            val drawnBodyTop = if (wickless) highY else bodyTop
+            val drawnBodyBottom = if (wickless) lowY else if (i in dojiIndices) bodyTop else max(bodyTop + 1, bodyBottom)
             for (x in bodyLeft..bodyRight) {
-                for (y in bodyTop..drawnBodyBottom) pixels[y * width + x] = color
+                for (y in drawnBodyTop..drawnBodyBottom) pixels[y * width + x] = color
             }
             previousClose = close
         }
