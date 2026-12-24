@@ -79,7 +79,8 @@ class PriceMovementEngineTest {
                 PriceMovementEngine.LegRole.ADVANCE,
                 PriceMovementEngine.LegRole.RETRACEMENT,
                 PriceMovementEngine.LegRole.ADVANCE,
-                PriceMovementEngine.LegRole.RETRACEMENT
+                PriceMovementEngine.LegRole.RETRACEMENT,
+                PriceMovementEngine.LegRole.ADVANCE
             ),
             result.legs.map { it.role }
         )
