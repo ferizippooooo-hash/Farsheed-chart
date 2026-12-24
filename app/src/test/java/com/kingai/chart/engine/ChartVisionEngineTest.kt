@@ -33,6 +33,22 @@ class ChartVisionEngineTest {
     }
 
     @Test
+    fun countsNeutralCandlesButOnlyUsesDojiWhenCloseIsGeometricallyKnown() {
+        val result = ChartVisionEngine.analyze(
+            syntheticCandlestickChart(
+                neutralCandleIndices = setOf(4, 8, 12),
+                dojiIndices = setOf(12)
+            )
+        )
+
+        assertEquals(ChartGuardStatus.ACCEPTED, result.guard.status)
+        assertEquals(46, result.guard.detectedCandleCount)
+        assertEquals(3, result.guard.neutralCandles)
+        assertEquals(44, result.metrics?.candles?.size)
+        assertTrue(result.metrics?.candles?.any { it.direction == CandleDirection.NEUTRAL } == true)
+    }
+
+    @Test
     fun countsThinVerticalCandidatesButRefusesUnreliableBodyWickAnalysis() {
         val result = ChartVisionEngine.analyze(syntheticCandlestickChart(bodyWidth = 1))
 
@@ -93,7 +109,9 @@ class ChartVisionEngineTest {
     private fun syntheticCandlestickChart(
         bullishColor: Int = 0xFF26A69A.toInt(),
         bearishColor: Int = 0xFFEF5350.toInt(),
-        bodyWidth: Int = 5
+        bodyWidth: Int = 5,
+        neutralCandleIndices: Set<Int> = emptySet(),
+        dojiIndices: Set<Int> = emptySet()
     ): PixelImage {
         val width = 540
         val height = 320
@@ -106,11 +124,16 @@ class ChartVisionEngineTest {
         var previousClose = 84.0
         for (i in 0 until 46) {
             val open = if (i == 0) 83.0 else previousClose
-            val close = open + if (i % 5 == 0) -1.35 else 1.55 + (i % 3) * 0.12
+            val close = if (i in dojiIndices) open
+                else open + if (i % 5 == 0) -1.35 else 1.55 + (i % 3) * 0.12
             val high = max(open, close) + 2.2 + (i % 3) * 0.35
             val low = min(open, close) - 2.0 - (i % 4) * 0.25
             val bullish = close >= open
-            val color = if (bullish) bullishColor else bearishColor
+            val color = when {
+                i in neutralCandleIndices -> 0xFFB0B0B0.toInt()
+                bullish -> bullishColor
+                else -> bearishColor
+            }
             val centerX = 29 + i * 9
             fun yFor(price: Double): Int = (222.0 - (price - 75.0) * 1.65).toInt().coerceIn(44, 245)
             val highY = yFor(high)
@@ -120,8 +143,9 @@ class ChartVisionEngineTest {
             for (y in highY..lowY) pixels[y * width + centerX] = color
             val bodyLeft = centerX - bodyWidth / 2
             val bodyRight = bodyLeft + bodyWidth - 1
+            val drawnBodyBottom = if (i in dojiIndices) bodyTop else max(bodyTop + 1, bodyBottom)
             for (x in bodyLeft..bodyRight) {
-                for (y in bodyTop..max(bodyTop + 1, bodyBottom)) pixels[y * width + x] = color
+                for (y in bodyTop..drawnBodyBottom) pixels[y * width + x] = color
             }
             previousClose = close
         }
