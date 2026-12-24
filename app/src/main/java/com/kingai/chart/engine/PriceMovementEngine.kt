@@ -201,8 +201,8 @@ object PriceMovementEngine {
                 previous == null -> if (pivot.type == PricePathVisionEngine.PivotType.HIGH) "H" else "L"
                 pivot.type == PricePathVisionEngine.PivotType.HIGH && pivot.y < previous -> "HH"
                 pivot.type == PricePathVisionEngine.PivotType.HIGH && pivot.y > previous -> "LH"
-                pivot.type == PricePathVisionEngine.PivotType.LOW && pivot.y > previous -> "HL"
-                pivot.type == PricePathVisionEngine.PivotType.LOW && pivot.y < previous -> "LL"
+                pivot.type == PricePathVisionEngine.PivotType.LOW && pivot.y < previous -> "HL"
+                pivot.type == PricePathVisionEngine.PivotType.LOW && pivot.y > previous -> "LL"
                 else -> if (pivot.type == PricePathVisionEngine.PivotType.HIGH) "EH" else "EL"
             }
             if (pivot.type == PricePathVisionEngine.PivotType.HIGH) previousHigh = pivot.y
@@ -245,9 +245,9 @@ object PriceMovementEngine {
         val lows = swings.filter { it.type == PricePathVisionEngine.PivotType.LOW }
         if (highs.size < 2 || lows.size < 2) return StructureState.INSUFFICIENT
         val higherHigh = highs.last().y < highs[highs.lastIndex - 1].y
-        val higherLow = lows.last().y > lows[lows.lastIndex - 1].y
+        val higherLow = lows.last().y < lows[lows.lastIndex - 1].y
         val lowerHigh = highs.last().y > highs[highs.lastIndex - 1].y
-        val lowerLow = lows.last().y < lows[lows.lastIndex - 1].y
+        val lowerLow = lows.last().y > lows[lows.lastIndex - 1].y
         return when {
             higherHigh && higherLow -> StructureState.HIGHER_SWINGS
             lowerHigh && lowerLow -> StructureState.LOWER_SWINGS
