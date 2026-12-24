@@ -32,6 +32,22 @@ class IndicatorCalculationEngineTest {
     }
 
     @Test
+    fun matchesKnownDemaAtrTrailingBandValues() {
+        val result = DemaAtrCalculator.calculate(
+            candles(count = 5, step = 2.0),
+            demaLength = 2,
+            atrLength = 2,
+            atrFactor = 1.0,
+            warmupMultiplier = 1
+        )
+
+        assertEquals(DemaAtrCalculator.Status.READY, result.status)
+        assertEquals(2.9375, result.latest!!.atr, 0.000001)
+        assertEquals(17.9670781893, result.latest!!.demaBasis, 0.00001)
+        assertEquals(15.0295781893, result.latest!!.trailingLine, 0.00001)
+    }
+
+    @Test
     fun demaAtrRisesOnStrongUpwardMovement() {
         val result = DemaAtrCalculator.calculate(candles(count = 70, step = 5.0))
 
