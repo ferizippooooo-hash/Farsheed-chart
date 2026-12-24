@@ -114,7 +114,6 @@ private fun ChartrooApp() {
                 AppPage.MARKET_STRUCTURE -> MarketStructureScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.EDUCATION -> EducationScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.INDICATORS -> IndicatorsScreen(palette) { navigate(AppPage.HOME) }
-                AppPage.HISTORY -> HistoryScreen(palette) { navigate(AppPage.HOME) }
                 AppPage.SETTINGS -> SettingsScreen(themeName, { selected ->
                     themeName = selected
                     prefs.edit().putString(KEY_THEME, selected).apply()
