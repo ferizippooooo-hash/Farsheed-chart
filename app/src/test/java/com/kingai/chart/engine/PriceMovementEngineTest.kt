@@ -60,6 +60,7 @@ class PriceMovementEngineTest {
             result.legs.map { it.role }
         )
         assertEquals(0.4, result.legs[1].retracementRatio!!, 0.0001)
+        assertFalse("A pullback is not a weaker impulse", result.waveAssessments[1].isWeakerThanPrevious)
         assertEquals(result.legs.size, result.waveAssessments.size)
     }
 
@@ -85,6 +86,53 @@ class PriceMovementEngineTest {
             result.legs.map { it.role }
         )
         assertEquals(0.5, result.legs[1].retracementRatio!!, 0.0001)
+    }
+
+    
+    @Test
+    fun detectsBreakOfPreviousHighWithoutDiscardingTheCrossingBeforeLatestPivot() {
+        val pivots = listOf(
+            pivot(20, 200.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(70, 110.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(120, 150.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(180, 75.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(240, 120.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(300, 45.0, PricePathVisionEngine.PivotType.HIGH)
+        )
+        val points = (0..320).map { x ->
+            PricePathVisionEngine.Point(x, if (x >= 181) 70.0 else 130.0, 1.0)
+        }
+        val base = pathResult(pivots)
+        val result = PriceMovementEngine.analyze(base.copy(points = points))
+
+        assertEquals(PriceMovementEngine.StructureState.HIGHER_SWINGS, result.structure)
+        assertTrue(result.events.any {
+            it.type == PriceMovementEngine.EventType.BOS &&
+                it.direction == PriceMovementEngine.Direction.UP &&
+                it.brokenSwingX == 180
+        })
+    }
+
+    @Test
+    fun detectsProtectedLowBreakAsPotentialChangeOfCharacter() {
+        val pivots = listOf(
+            pivot(20, 200.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(70, 110.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(120, 150.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(180, 75.0, PricePathVisionEngine.PivotType.HIGH),
+            pivot(240, 120.0, PricePathVisionEngine.PivotType.LOW),
+            pivot(300, 45.0, PricePathVisionEngine.PivotType.HIGH)
+        )
+        val points = (0..320).map { x ->
+            PricePathVisionEngine.Point(x, if (x > 240) 125.0 else 130.0, 1.0)
+        }
+        val result = PriceMovementEngine.analyze(pathResult(pivots).copy(points = points))
+
+        assertTrue(result.events.any {
+            it.type == PriceMovementEngine.EventType.CHOCH &&
+                it.direction == PriceMovementEngine.Direction.DOWN &&
+                it.brokenSwingX == 240
+        })
     }
 
     @Test
