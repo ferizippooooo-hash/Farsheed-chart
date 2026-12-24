@@ -55,6 +55,30 @@ class CandleVisionEngineTest {
     }
 
     @Test
+    fun separatesTouchingCandleBodiesWhenTheirWickPeaksAreDistinct() {
+        val image = touchingCandlesImage()
+        val result = CandleVisionEngine.analyze(image)
+
+        assertEquals(2, result.candles.size)
+        assertTrue(result.candles.all { !it.geometryAmbiguous })
+        assertTrue(result.candles.all { it.bodyHeightPx > 0 })
+    }
+
+    private fun touchingCandlesImage(): PixelImage {
+        val width = 240
+        val height = 160
+        val pixels = IntArray(width * height) { 0xFF101B35.toInt() }
+        val centers = listOf(60 to 0xFF35B8A8.toInt(), 68 to 0xFFE86A62.toInt())
+        for ((center, color) in centers) {
+            for (y in 50..100) pixels[y * width + center] = color
+            for (x in center - 4..center + 3) {
+                for (y in 65..85) pixels[y * width + x] = color
+            }
+        }
+        return PixelImage(width, height, pixels)
+    }
+
+    @Test
     fun countsCloselySpacedCandlesWithoutMergingThem() {
         val image = chartImage(
             count = 30,

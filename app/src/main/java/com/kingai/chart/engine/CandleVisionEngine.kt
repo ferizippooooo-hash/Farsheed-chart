@@ -98,7 +98,7 @@ object CandleVisionEngine {
         val candles = ArrayList<Candle>()
         for (run in runs) {
             val candleWidth = run.last - run.first + 1
-            if (candleWidth !in 1..16) continue
+            if (candleWidth !in 1..20) continue
 
             val hits = IntArray(height)
             val colorSamples = ArrayList<Int>()
@@ -129,7 +129,7 @@ object CandleVisionEngine {
 
             // A one-pixel-wide vertical candle has no horizontal evidence separating
             // its body from its wick. Keep the candle count, but do not invent body bounds.
-            val bodySeparable = candleWidth >= 2
+            val bodySeparable = candleWidth in 2..16
             val bodyTop = bodyRows.first()
             val bodyBottom = bodyRows.last()
             val bodyHeight = if (bodySeparable) bodyBottom - bodyTop + 1 else 0
@@ -247,25 +247,52 @@ object CandleVisionEngine {
 
     private fun splitWideRun(start: Int, end: Int, activity: IntArray, output: MutableList<IntRange>) {
         val runWidth = end - start + 1
-        if (runWidth <= 16) {
+        if (runWidth < 10) {
             output += start..end
             return
         }
-        if (runWidth < 20) return
-        var valley = -1
-        var valleyValue = Int.MAX_VALUE
-        for (candidate in (start + 2)..(end - 2)) {
-            if (activity[candidate] < valleyValue) {
-                valleyValue = activity[candidate]
-                valley = candidate
+
+        // Separate touching bodies only when two distinct wick-activity peaks are visible.
+        // A single wide candle has one peak and therefore remains one candidate.
+        val peaks = ArrayList<Int>()
+        var x = start + 1
+        while (x < end) {
+            if (activity[x] > activity[x - 1]) {
+                var plateauEnd = x
+                while (plateauEnd + 1 < end && activity[plateauEnd + 1] == activity[x]) {
+                    plateauEnd++
+                }
+                if (plateauEnd < end && activity[plateauEnd] > activity[plateauEnd + 1]) {
+                    val peak = (x + plateauEnd) / 2
+                    if (activity[peak] >= 2) peaks += peak
+                }
+                x = plateauEnd + 1
+            } else {
+                x++
             }
         }
-        if (valley < 0) return
-        val leftPeak = (start..(valley - 1)).maxOfOrNull { activity[it] } ?: 0
-        val rightPeak = ((valley + 1)..end).maxOfOrNull { activity[it] } ?: 0
-        if (min(leftPeak, rightPeak) > 0 && valleyValue <= min(leftPeak, rightPeak) * 0.62) {
+
+        for (index in 0 until peaks.lastIndex) {
+            val leftPeakX = peaks[index]
+            val rightPeakX = peaks[index + 1]
+            if (rightPeakX - leftPeakX < 4) continue
+            val valleyRange = (leftPeakX + 1 until rightPeakX)
+            if (valleyRange.isEmpty()) continue
+            val valleyValue = valleyRange.minOf { activity[it] }
+            val peakReference = min(activity[leftPeakX], activity[rightPeakX])
+            if (peakReference <= 0 || valleyValue > peakReference * 0.82) continue
+
+            val valleyColumns = valleyRange.filter { activity[it] == valleyValue }
+            val valley = valleyColumns[valleyColumns.size / 2]
+            if (valley - start < 3 || end - valley < 3) continue
+
             splitWideRun(start, valley - 1, activity, output)
             splitWideRun(valley + 1, end, activity, output)
+            return
         }
+
+        // Preserve a wider unresolved shape as one low-confidence candidate; never
+        // silently discard it or pretend that its body and wick were separated.
+        if (runWidth <= 20) output += start..end
     }
 }
