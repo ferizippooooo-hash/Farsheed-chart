@@ -28,7 +28,7 @@ class MergeCocoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td); pos=root/"pos"; neg=root/"neg"; out=root/"merged"
             self.make_dataset(pos,False,(255,0,0)); self.make_dataset(neg,True,(0,0,255))
-            report=merge([pos],neg,out); validated=validate_dataset(out)
+            report=merge([pos],neg,out,negative_fraction=0.50); validated=validate_dataset(out)
             self.assertEqual(report["splits"]["train"]["images"],2)
             self.assertEqual(report["splits"]["train"]["candle_instances"],1)
             self.assertEqual(report["splits"]["train"]["negative_images"],1)
