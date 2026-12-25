@@ -40,6 +40,13 @@ class RenderOhlcDatasetTests(unittest.TestCase):
             self.assertEqual(len(ann["body_bbox_xywh"]), 4)
             self.assertEqual(set(ann["wick_endpoints_xy"]), {"upper", "lower"})
             self.assertEqual(ann["source"], "rendered_synthetic")
+            styles = [item["render_style"] for item in coco["images"]]
+            self.assertGreater(len({json.dumps(style, sort_keys=True) for style in styles}), 1)
+            width, height = coco["images"][0]["width"], coco["images"][0]["height"]
+            self.assertTrue(all(0 <= point <= max(width, height)
+                                for polygon in ann["segmentation"] for point in polygon))
+            self.assertGreater(ann["area"], 0)
+            self.assertEqual(len(ann["body_bbox_xywh"]), 4)
 
     def test_rejects_overlapping_split_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
