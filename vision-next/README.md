@@ -212,3 +212,19 @@ metrics. The generated polygons encode the renderer's exact pixel geometry;
 they do not teach robustness to arbitrary chart-platform UI, anti-aliasing,
 overlays or screenshot artifacts. Those require separately annotated real
 screenshots.
+
+
+## Real-market OHLC pilot source
+
+The research workflow downloads the monthly **BTCUSDT Spot 1-minute kline** archive
+for November 2026 from Binance Public Data. The downloader verifies the archive
+SHA-256 using Binance's companion `.CHECKSUM` file, extracts the OHLC fields,
+and writes the normalized CSV schema consumed by the renderer. The workflow
+then renders non-overlapping 80-candle windows and runs the strict COCO validator.
+
+Source documentation: [Binance Public Data](https://github.com/binance/binance-public-data).
+The resulting images are still **renderer-generated synthetic chart images**:
+they use real market OHLC values but are not screenshots of TradingView or other
+chart platforms. They are useful for controlled geometry learning only and must
+not be counted as real-screenshot validation. Preserve the source archive hash
+and manifest in the generated artifact.
