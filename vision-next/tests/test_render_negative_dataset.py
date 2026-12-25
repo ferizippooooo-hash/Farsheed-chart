@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from render_negative_dataset import KINDS, make_negative, build_negative_dataset
+from render_negative_dataset import KINDS, SEGMENTATION_KINDS, make_negative, build_negative_dataset
 
 
 class NegativeDatasetTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class NegativeDatasetTests(unittest.TestCase):
             report = build_negative_dataset(Path(tmp), per_kind_per_split=2)
             self.assertIn("pattern_cards", report["reserved_types"])
             self.assertIn("non_candlestick_charts", report["segmentation_safe_types"])
-            self.assertEqual(report["images_per_split"]["train"], len(KINDS) * 2)
+            self.assertEqual(report["images_per_split"]["train"], len(SEGMENTATION_KINDS) * 2)
 
 
 if __name__ == "__main__":
