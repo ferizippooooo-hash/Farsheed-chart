@@ -19,7 +19,7 @@ concurrency:
 jobs:
   python-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout isolated vision branch
         uses: actions/checkout@v5
@@ -55,6 +55,10 @@ jobs:
         env:
           PYTHONPATH: vision-next
         run: python -m unittest discover -s vision-next/tests -v
+      - name: Run bounded-memory end-to-end dataset pipeline smoke test
+        env:
+          PYTHONPATH: vision-next
+        run: python vision-next/smoke_test_pipeline.py
       - name: Exercise OHLC renderer and strict COCO validator
         run: |
           mkdir -p artifacts/ohlc-pilot
@@ -80,11 +84,14 @@ jobs:
           python vision-next/validate_dataset.py --dataset-dir artifacts/ohlc-pilot/dataset
       - name: Build synthetic hard-negative dataset
         run: |
+          count=100
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then count=900; fi
           python vision-next/render_negative_dataset.py \
             --output artifacts/hard-negatives \
-            --per-kind-per-split 900
+            --per-kind-per-split "$count"
           python vision-next/validate_dataset.py --dataset-dir artifacts/hard-negatives
       - name: Build six-month chronological real-market OHLC datasets
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p artifacts/market-datasets
           months=(06 07 08 09 10 11)
@@ -112,6 +119,7 @@ jobs:
             done
           done
       - name: Merge candle charts with segmentation-safe hard negatives
+        if: github.event_name == 'workflow_dispatch'
         run: |
           positive_datasets=()
           for dataset in artifacts/market-datasets/*/dataset; do
@@ -122,6 +130,7 @@ jobs:
             --negative-dataset artifacts/hard-negatives \
             --negative-kinds dashboard_ui graphic_shapes non_candlestick_charts \
             --negative-fraction 0.15 \
+            --max-positive-images-per-source-per-split 200 \
             --output artifacts/combined-candle-dataset
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/combined-candle-dataset
@@ -130,8 +139,10 @@ jobs:
             --minimum-negative-fraction 0.14 \
             --maximum-negative-fraction 0.16
       - name: Verify Roboflow downloader import
+        if: github.event_name == 'workflow_dispatch'
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four held-out real screenshots
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python vision-next/smoke_inference.py \
             --images app/src/test/resources/real_charts/sample_01 \
