@@ -232,3 +232,27 @@ they use real market OHLC values but are not screenshots of TradingView or other
 chart platforms. They are useful for controlled geometry learning only and must
 not be counted as real-screenshot validation. Preserve the source archive hash
 and manifest in the generated artifact.
+
+
+## Independent mask-geometry audit and hard negatives
+
+`vision-next/tests/test_raster_consistency.py` independently rasterizes
+each COCO rectangle using pixel-center inclusion and compares it with a mask
+reconstructed from the exported body bounding box and wick endpoints. It also
+checks per-instance area and overlap between neighboring candle masks. This is
+an independent consistency check of the renderer's geometry contract; it is
+not an external review of every rendered pixel or a real-chart accuracy test.
+
+`vision-next/render_negative_dataset.py` creates three controlled negative
+families with empty candle annotations: disconnected educational pattern
+cards, dashboard/UI mockups and abstract graphic compositions. These are
+synthetic hard negatives only. Real photographs, real educational screenshots
+and actual trading-platform UI captures still need separately sourced and
+reviewed negative examples before deployment.
+
+The branch workflow now expands the Binance OHLC matrix to four symbols
+(BTCUSDT, ETHUSDT, BNBUSDT, SOLUSDT), two months (October and November 2026)
+and six intervals (1m, 3m, 5m, 15m, 1h, 4h). Every resulting chart image is
+still renderer-generated; the source candles are market OHLC data, not
+platform screenshots. The workflow also validates and archives the synthetic
+hard-negative splits and runs the independent raster tests.
