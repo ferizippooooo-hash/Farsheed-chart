@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import math
+import re
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -58,7 +59,7 @@ def normalize_kline_csv(raw_csv: bytes, output_csv: Path) -> int:
 
 
 def download_month(symbol: str, interval: str, year: int, month: int, output: Path) -> dict:
-    if not symbol.isalnum() or not interval.replace("m", "").replace("h", "").replace("d", "").replace("w", "").replace("s", "").isdigit():
+    if not symbol.isalnum() or not re.fullmatch(r"[1-9][0-9]*(?:s|m|h|d|w|mo)", interval):
         raise ValueError("invalid symbol or interval")
     if month < 1 or month > 12:
         raise ValueError("month must be between 1 and 12")
