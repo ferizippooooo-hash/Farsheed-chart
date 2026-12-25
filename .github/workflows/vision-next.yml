@@ -95,8 +95,10 @@ jobs:
                 python vision-next/download_binance_ohlc.py \
                   --symbol "$symbol" --interval "$interval" --year 2026 --month "$month" \
                   --output "$folder/source.csv"
+                window=80
+                if [ "$interval" = "4h" ]; then window=40; fi
                 python vision-next/render_ohlc_dataset.py \
-                  --csv "$folder/source.csv" --output "$folder/dataset" --window 80
+                  --csv "$folder/source.csv" --output "$folder/dataset" --window "$window"
                 python vision-next/validate_dataset.py --dataset-dir "$folder/dataset"
               done
             done
