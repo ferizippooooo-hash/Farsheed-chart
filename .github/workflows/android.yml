@@ -69,26 +69,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            set +e
-            gradle --no-daemon connectedDebugAndroidTest
-            test_status=$?
-            mkdir -p app/build/reports
-            if [ "$test_status" -ne 0 ]; then
-              echo "Real-chart instrumentation test failed; preserving its exit code."
-              exit "$test_status"
-            fi
-            if ! adb exec-out run-as com.kingai.chart cat files/real-chart-baseline.txt > app/build/reports/real-chart-baseline.txt; then
-              echo "ERROR: Instrumentation test passed, but the baseline report could not be read from app internal storage."
-              exit 1
-            fi
-            if [ ! -s app/build/reports/real-chart-baseline.txt ]; then
-              echo "ERROR: Baseline report was retrieved but is empty."
-              exit 1
-            fi
-            echo "Baseline report retrieved successfully:"
-            wc -c app/build/reports/real-chart-baseline.txt
-            head -n 8 app/build/reports/real-chart-baseline.txt
-            exit 0
+            gradle --no-daemon connectedDebugAndroidTest; test_status=$?; mkdir -p app/build/reports; if [ "$test_status" -ne 0 ]; then echo "Real-chart instrumentation test failed; preserving its exit code."; exit "$test_status"; fi; if ! adb exec-out run-as com.kingai.chart cat files/real-chart-baseline.txt > app/build/reports/real-chart-baseline.txt; then echo "ERROR: Instrumentation test passed, but the baseline report could not be read from app internal storage."; exit 1; fi; if [ ! -s app/build/reports/real-chart-baseline.txt ]; then echo "ERROR: Baseline report was retrieved but is empty."; exit 1; fi; echo "Baseline report retrieved successfully:"; wc -c app/build/reports/real-chart-baseline.txt; head -n 8 app/build/reports/real-chart-baseline.txt
 
       - name: Upload real chart baseline report
         if: always()
