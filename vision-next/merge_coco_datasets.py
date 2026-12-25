@@ -59,18 +59,38 @@ def write_item(handle, item, first: bool) -> bool:
     json.dump(item, handle, separators=(",", ":"), allow_nan=False)
     return False
 
-def copy_verified(src: Path, dst: Path, source_digest: str) -> None:
+def copy_verified(src: Path, dst: Path, seen_hashes: set[str]) -> str:
+    """Copy atomically while hashing once; reuse verified files after interruptions."""
     dst.parent.mkdir(parents=True, exist_ok=True)
+
+    # Interrupted runs may already have copied this exact output file.
     if dst.is_file() and dst.stat().st_size == src.stat().st_size:
+        source_digest = sha256_file(src)
+        if source_digest in seen_hashes:
+            raise ValueError(f"duplicate image content within output split: {src}")
         if sha256_file(dst) == source_digest:
-            return
+            seen_hashes.add(source_digest)
+            return source_digest
+    else:
+        source_digest = None
+
     partial = dst.with_name(dst.name + ".partial")
     partial.unlink(missing_ok=True)
+    digest = hashlib.sha256()
     try:
-        shutil.copyfile(src, partial)
-        if sha256_file(partial) != source_digest:
-            raise IOError(f"copied image checksum mismatch: {src}")
+        with src.open("rb") as source, partial.open("wb") as target:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+                target.write(chunk)
+        copied_digest = digest.hexdigest()
+        if source_digest is not None and copied_digest != source_digest:
+            raise IOError(f"source changed while copying: {src}")
+        source_digest = copied_digest
+        if source_digest in seen_hashes:
+            raise ValueError(f"duplicate image content within output split: {src}")
         os.replace(partial, dst)
+        seen_hashes.add(source_digest)
+        return source_digest
     finally:
         partial.unlink(missing_ok=True)
 
@@ -202,15 +222,11 @@ def merge(positive_dirs, negative_dir, output, negative_kinds=None,
                         src = (root / split / filename).resolve()
                         if not src.is_relative_to(source_split) or not src.is_file():
                             raise ValueError(f"unsafe or missing image: {src}")
-                        digest = sha256_file(src)
-                        if digest in seen_hashes:
-                            raise ValueError(f"duplicate image content within {split}: {src}")
-                        seen_hashes.add(digest)
                         new_name = f"positive_{images_written + 1:07d}_{Path(filename).name}"
                         if new_name in seen_names:
                             raise ValueError(f"duplicate output filename: {new_name}")
                         seen_names.add(new_name)
-                        copy_verified(src, out / new_name, digest)
+                        copy_verified(src, out / new_name, seen_hashes)
                         new_item = dict(item)
                         new_item.update({
                             "id": next_image_id, "file_name": new_name,
@@ -248,15 +264,11 @@ def merge(positive_dirs, negative_dir, output, negative_kinds=None,
                     source_split = (negative_dir / split).resolve()
                     if not src.is_relative_to(source_split) or not src.is_file():
                         raise ValueError(f"unsafe or missing negative image: {src}")
-                    digest = sha256_file(src)
-                    if digest in seen_hashes:
-                        raise ValueError(f"duplicate image content within {split}: {src}")
-                    seen_hashes.add(digest)
                     new_name = f"negative_{images_written + 1:07d}_{Path(filename).name}"
                     if new_name in seen_names:
                         raise ValueError(f"duplicate output filename: {new_name}")
                     seen_names.add(new_name)
-                    copy_verified(src, out / new_name, digest)
+                    copy_verified(src, out / new_name, seen_hashes)
                     new_item = dict(item)
                     new_item.update({
                         "id": next_image_id, "file_name": new_name,
