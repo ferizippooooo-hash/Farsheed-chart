@@ -32,8 +32,12 @@ def main() -> int:
         raise SystemExit(f"No supported images found in {args.images}")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    model = RFDETRSeg2XLarge(
-        pretrain_weights=str(args.weights) if args.weights else None
+    # None explicitly disables pretrained weights in RF-DETR and silently creates
+    # a random-initialized model. Use the package's published checkpoint by default.
+    model = (
+        RFDETRSeg2XLarge(pretrain_weights=str(args.weights))
+        if args.weights
+        else RFDETRSeg2XLarge()
     )
 
     results = []
