@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,9 +38,7 @@ class RealChartBaselineTest {
         imageNames.forEach { imageName ->
             val source = instrumentation.context.assets.open("real_charts/sample_01/$imageName").use {
                 BitmapFactory.decodeStream(it)
-            }
-            assertNotNull("Could not decode real PNG chart: $imageName", source)
-            source!!
+            } ?: throw AssertionError("Could not decode real PNG chart: $imageName")
 
             val variants = listOf(
                 Triple("PNG", source, 0),
@@ -92,7 +89,7 @@ class RealChartBaselineTest {
 
         assertEquals("All four committed real charts must be included", 4, imageNames.size)
         val outputDirectory = targetContext.getExternalFilesDir(null)
-        assertNotNull("External app files directory is unavailable", outputDirectory)
+            ?: throw AssertionError("External app files directory is unavailable")
         File(outputDirectory, "real-chart-baseline.txt").writeText(report.toString())
         println(report.toString())
     }
