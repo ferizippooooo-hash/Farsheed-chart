@@ -81,7 +81,7 @@ jobs:
         run: |
           python vision-next/render_negative_dataset.py \
             --output artifacts/hard-negatives \
-            --per-kind-per-split 20
+            --per-kind-per-split 500
           python vision-next/validate_dataset.py --dataset-dir artifacts/hard-negatives
       - name: Build six-month chronological real-market OHLC datasets
         run: |
@@ -119,7 +119,7 @@ jobs:
           python vision-next/merge_coco_datasets.py \
             --positive-datasets "${positive_datasets[@]}" \
             --negative-dataset artifacts/hard-negatives \
-            --negative-kinds dashboard_ui graphic_shapes \
+            --negative-kinds dashboard_ui graphic_shapes non_candlestick_charts \
             --output artifacts/combined-candle-dataset
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/combined-candle-dataset
