@@ -279,10 +279,12 @@ bar, horizontal-bar and scatter charts). The segmentation merge includes only
 the latter three families; educational pattern cards remain excluded so their
 illustrated candles are not incorrectly taught as background.
 
-The CI build creates 600 examples per family per split. The merged segmentation
-dataset therefore includes 1,800 synthetic negative images per split (5,400
-total), alongside positive candle charts. The balance auditor reports image and
-instance counts, per-split negative fractions, and source categories, and fails
-if the negative-image fraction is below 10%. These negatives remain synthetic;
+The CI build creates 900 examples per family per split. The merge deterministically
+samples negatives to target a 15% negative-image fraction in each of train,
+validation and test (accepted range 14–16%). This avoids the earlier imbalance
+where training had roughly 11% negatives but validation/test had about 36%.
+The audit fails if any split falls outside the target range. These negatives
+remain synthetic and do not replace real photographs, platform screenshots,
+or manually annotated real-chart negatives. These negatives remain synthetic;
 they do not replace real photographs, real platform screenshots, or manually
 annotated real-chart negatives.
