@@ -132,7 +132,7 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
     image.save(out_path, format="PNG")
     return {"id": image_id, "file_name": out_path.name, "width": width, "height": height,
             "source": "rendered_synthetic",
-            "render_style": {"candle_width_ratio": candle_width_ratio,
+            "render_style": {"style_seed": seed, "candle_width_ratio": candle_width_ratio,
                              "grid_count": grid_count,
                              "axis_labels": draw_axis_labels,
                              "vertical_grid": draw_vertical_grid,
@@ -141,6 +141,9 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
 def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 768,
                   height: int = 512, stride: int | None = None) -> dict:
     rows = load_ohlc(csv_path)
+    # Source-derived seeds prevent identical window indices across symbols/timeframes
+    # from inheriting the same palette and layout sequence.
+    source_seed = int(hashlib.sha256(csv_path.read_bytes()).hexdigest()[:8], 16)
     stride = window if stride is None else stride
     if window < 12 or stride < window:
         raise ValueError("window must be >=12 and stride must be >= window to prevent overlap across splits")
@@ -157,7 +160,8 @@ def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 7
     manifest = {"schema": "chartroo-rendered-ohlc-v1", "source_csv": csv_path.name,
                 "source_csv_sha256": hashlib.sha256(csv_path.read_bytes()).hexdigest(),
                 "synthetic": True, "window": window, "stride": stride,
-                "renderer": "Pillow deterministic OHLC renderer", "splits": {}}
+                "renderer": "Pillow deterministic OHLC renderer",
+                "style_seed_source": "SHA-256(source CSV) XOR window offset", "splits": {}}
     for split, selected in split_starts.items():
         folder = output / split
         folder.mkdir(parents=True, exist_ok=True)
@@ -166,7 +170,7 @@ def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 7
             image_id = local_idx
             filename = f"{split}_{local_idx:05d}.png"
             info, anns = render_window(rows[start:start+window], folder / filename,
-                                        image_id, width, height, seed=start + 271828)
+                                        image_id, width, height, seed=source_seed ^ (start + 271828))
             info["source_row_start"] = start
             info["source_row_end_exclusive"] = start + window
             images.append(info)
