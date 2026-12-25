@@ -128,6 +128,7 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
             "wick_endpoints_xy": {"upper": [cx, yh], "lower": [cx, yl]},
             "direction": "bullish" if row["close"] >= row["open"] else "bearish",
             "source": "rendered_synthetic",
+            "rendered_color_rgb": list(color),
         })
     image.save(out_path, format="PNG")
     return {"id": image_id, "file_name": out_path.name, "width": width, "height": height,
