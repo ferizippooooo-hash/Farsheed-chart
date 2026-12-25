@@ -123,8 +123,8 @@ jobs:
             --output artifacts/combined-candle-dataset
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/combined-candle-dataset
-          python vision-next/audit_dataset_balance.py \\
-            --dataset-dir artifacts/combined-candle-dataset \\
+          python vision-next/audit_dataset_balance.py \
+            --dataset-dir artifacts/combined-candle-dataset \
             --minimum-negative-fraction 0.10
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
