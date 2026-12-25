@@ -263,7 +263,7 @@ hard-negative splits and runs the independent raster tests.
 
 The CI pipeline now downloads Binance Spot OHLC archives for **June through November 2026** across BTCUSDT, ETHUSDT, BNBUSDT and SOLUSDT at 1m, 3m, 5m, 15m, 1h and 4h. Monthly CSVs are combined oldest-to-newest before rendering. The train/valid/test split is therefore chronological across the complete six-month series for each symbol/timeframe, rather than being independently repeated inside every month (which would allow later-month training examples to coexist with earlier-month test examples).
 
-The `combine_ohlc_csv.py` utility records each monthly source hash, row count and combined row range. The source CSV contains OHLC only; input ordering is explicit and the utility does not invent timestamps.
+The `combine_ohlc_csv.py` utility records each monthly source hash, row count and combined row range. The downloader preserves Binance OpenTime alongside OHLC. The combiner verifies that OpenTime is strictly increasing across every row and month boundary, rejects duplicate or out-of-order rows, and records each monthly source hash, row count and combined row range. The renderer ignores the timestamp column while retaining exact OHLC values.
 
 The `merge_coco_datasets.py` utility combines all positive per-candle datasets with empty-annotation negative images into one COCO dataset accepted by the Eye 2 validator. Only dashboard/UI and abstract-graphic negatives are included in the segmentation dataset. Disconnected candle-pattern cards are deliberately reserved for a future chart-type gate: labeling their illustrated candles as background for the candle segmenter could teach the wrong visual rule.
 
