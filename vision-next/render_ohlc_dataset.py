@@ -121,7 +121,7 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
 def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 768,
                   height: int = 512, stride: int | None = None) -> dict:
     rows = load_ohlc(csv_path)
-    stride = stride or window
+    stride = window if stride is None else stride
     if window < 12 or stride < window:
         raise ValueError("window must be >=12 and stride must be >= window to prevent overlap across splits")
     starts = list(range(0, len(rows) - window + 1, stride))
