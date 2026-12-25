@@ -48,7 +48,10 @@ def main():
         if not (combined / "dataset-manifest.json").is_file():
             raise RuntimeError("smoke test did not produce the combined manifest")
 
-        # A second run must reuse marker-verified splits instead of recopying them.
+        # Simulate interruption after images were copied but before split markers survived.
+        # The next merge must verify and reuse existing copies, then atomically rebuild the COCO files.
+        for split in ("train", "valid", "test"):
+            (combined / split / "merge-complete.json").unlink(missing_ok=True)
         rerun = merge(
             [positive], negative, combined,
             negative_kinds={"dashboard_ui", "graphic_shapes", "non_candlestick_charts"},
