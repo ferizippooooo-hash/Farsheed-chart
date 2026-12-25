@@ -1,4 +1,4 @@
-name: CHARTROO Vision Next - RF-DETR Smoke
+name: CHARTROO Vision Next - RF-DETR Validation
 
 on:
   push:
@@ -14,12 +14,12 @@ permissions:
 
 concurrency:
   group: vision-next-rfdetr-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   python-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout isolated vision branch
         uses: actions/checkout@v5
@@ -28,15 +28,29 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: vision-next/requirements-smoke.txt
-      - name: Install smoke dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r vision-next/requirements-smoke.txt
-      - name: Validate Python syntax
-        run: python -m py_compile vision-next/validate_dataset.py vision-next/train.py vision-next/smoke_inference.py
-      - name: Run validator unit tests
+          cache-dependency-path: |
+            vision-next/requirements-smoke.txt
+            vision-next/requirements-dataset.txt
+      - name: Install smoke and dataset-validation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r vision-next/requirements-smoke.txt
+          python -m pip install -r vision-next/requirements-dataset.txt
+      - name: Validate syntax for every research entry point
+        run: |
+          python -m py_compile \
+            vision-next/validate_dataset.py \
+            vision-next/train.py \
+            vision-next/smoke_inference.py \
+            vision-next/download_space307_dataset.py \
+            vision-next/validate_detection_dataset.py \
+            vision-next/train_space307_eye.py
+      - name: Run all validator unit tests
         env:
           PYTHONPATH: vision-next
         run: python -m unittest discover -s vision-next/tests -v
+      - name: Verify Roboflow downloader import
+        run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four real screenshots
         run: |
           python vision-next/smoke_inference.py \
