@@ -34,12 +34,15 @@ def make_split(root: Path, split: str, image_name: str, image_id: int,
 
 
 class DetectionDatasetValidatorTests(unittest.TestCase):
+    def _make_dataset(self, root: Path) -> None:
+        make_split(root, "train", "train.png", 1)
+        make_split(root, "valid", "valid.png", 2)
+        make_split(root, "test", "test.png", 3)
+
     def test_accepts_valid_multiclass_coco_detection_dataset(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            make_split(root, "train", "train.png", 1)
-            make_split(root, "valid", "valid.png", 2)
-            make_split(root, "test", "test.png", 3)
+            self._make_dataset(root)
             report = validate_dataset(root)
             self.assertEqual(report["train"]["annotations"], 1)
             self.assertEqual(report["valid"]["classes"], 7)
@@ -48,13 +51,48 @@ class DetectionDatasetValidatorTests(unittest.TestCase):
     def test_rejects_out_of_bounds_boxes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for split, image_id in (("train", 1), ("valid", 2), ("test", 3)):
-                make_split(root, split, f"{split}.png", image_id)
+            self._make_dataset(root)
             path = root / "train" / "_annotations.coco.json"
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             data["annotations"][0]["bbox"] = [90, 10, 20, 30]
-            path.write_text(json.dumps(data))
-            with self.assertRaises(DetectionDatasetError):
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(DetectionDatasetError, "outside image bounds"):
+                validate_dataset(root)
+
+    def test_rejects_non_finite_box_coordinates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._make_dataset(root)
+            path = root / "train" / "_annotations.coco.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["annotations"][0]["bbox"] = [float("nan"), 10, 20, 30]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(DetectionDatasetError, "invalid bbox"):
+                validate_dataset(root)
+
+    def test_rejects_missing_expected_class(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._make_dataset(root)
+            path = root / "valid" / "_annotations.coco.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["categories"] = [
+                item for item in data["categories"]
+                if item["name"] != "take_profit_add_button"
+            ]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(DetectionDatasetError, "missing expected chart classes"):
+                validate_dataset(root)
+
+    def test_rejects_image_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._make_dataset(root)
+            path = root / "train" / "_annotations.coco.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["images"][0]["file_name"] = "../outside.png"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(DetectionDatasetError, "unsafe image path"):
                 validate_dataset(root)
 
     def test_rejects_identical_image_content_across_splits(self):
@@ -64,7 +102,7 @@ class DetectionDatasetValidatorTests(unittest.TestCase):
             make_split(root, "train", "same1.png", 1, shared)
             make_split(root, "valid", "same2.png", 2, shared)
             make_split(root, "test", "test.png", 3, (70, 80, 90))
-            with self.assertRaises(DetectionDatasetError):
+            with self.assertRaisesRegex(DetectionDatasetError, "identical image content"):
                 validate_dataset(root)
 
 
