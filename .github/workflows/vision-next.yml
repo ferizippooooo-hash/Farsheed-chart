@@ -40,6 +40,7 @@ jobs:
         run: |
           python -m py_compile \
             vision-next/validate_dataset.py \
+            vision-next/audit_dataset_balance.py \
             vision-next/render_ohlc_dataset.py \
             vision-next/render_negative_dataset.py \
             vision-next/download_binance_ohlc.py \
@@ -81,7 +82,7 @@ jobs:
         run: |
           python vision-next/render_negative_dataset.py \
             --output artifacts/hard-negatives \
-            --per-kind-per-split 500
+            --per-kind-per-split 600
           python vision-next/validate_dataset.py --dataset-dir artifacts/hard-negatives
       - name: Build six-month chronological real-market OHLC datasets
         run: |
