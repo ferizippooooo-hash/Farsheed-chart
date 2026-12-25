@@ -206,21 +206,25 @@ python vision-next/validate_dataset.py \
 ```
 
 The renderer partitions chronological, non-overlapping windows into train,
-valid and test. It records source CSV hash, source row ranges and a
-`rendered_synthetic` marker. Do not mix these results with real screenshot
-metrics. The generated polygons encode the renderer's exact pixel geometry;
-they do not teach robustness to arbitrary chart-platform UI, anti-aliasing,
-overlays or screenshot artifacts. Those require separately annotated real
-screenshots.
+valid and test. It varies palette, plot margins, candle width/gap, horizontal
+and vertical grid density, and optional right-axis labels across deterministic
+per-image style seeds. It records source CSV hash, source row ranges, style
+metadata and a `rendered_synthetic` marker. Do not mix these results with real
+screenshot metrics. The generated polygons encode the renderer's exact pixel
+geometry; they do not teach robustness to arbitrary chart-platform UI,
+anti-aliasing, overlays or screenshot artifacts. Those require separately
+annotated real screenshots.
 
 
 ## Real-market OHLC pilot source
 
-The research workflow downloads the monthly **BTCUSDT Spot 1-minute kline** archive
-for November 2026 from Binance Public Data. The downloader verifies the archive
-SHA-256 using Binance's companion `.CHECKSUM` file, extracts the OHLC fields,
-and writes the normalized CSV schema consumed by the renderer. The workflow
-then renders non-overlapping 80-candle windows and runs the strict COCO validator.
+The research workflow downloads November 2026 Spot klines for **BTCUSDT,
+ETHUSDT, BNBUSDT and SOLUSDT**, at **1-minute and 15-minute** intervals, from
+Binance Public Data. The downloader verifies every archive SHA-256 using
+Binance's companion `.CHECKSUM` file, extracts OHLC fields, and writes the
+normalized CSV schema consumed by the renderer. Each asset/interval source is
+rendered into its own chronological, non-overlapping 80-candle train/valid/test
+dataset and checked by the strict COCO validator.
 
 Source documentation: [Binance Public Data](https://github.com/binance/binance-public-data).
 The resulting images are still **renderer-generated synthetic chart images**:
