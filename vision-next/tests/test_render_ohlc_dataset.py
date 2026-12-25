@@ -40,6 +40,14 @@ class RenderOhlcDatasetTests(unittest.TestCase):
             self.assertEqual(set(ann["wick_endpoints_xy"]), {"upper", "lower"})
             self.assertEqual(ann["source"], "rendered_synthetic")
 
+    def test_rejects_overlapping_split_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_path = root / "ohlc.csv"
+            self.make_csv(csv_path)
+            with self.assertRaises(ValueError):
+                build_dataset(csv_path, root / "dataset", window=12, stride=6)
+
     def test_rejects_inconsistent_ohlc(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.csv"
