@@ -24,28 +24,28 @@ class DatasetBalanceTests(unittest.TestCase):
             for split in ("train", "valid", "test"):
                 self.make_split(root, split, positive=17, negative=3)
             report = audit_dataset(root, 0.14, 0.16)
-            self.assertEqual(report["splits"]["train"]["negative_images"], 2)
-            self.assertEqual(report["splits"]["test"]["positive_images"], 8)
+            self.assertEqual(report["splits"]["train"]["negative_images"], 3)
+            self.assertEqual(report["splits"]["test"]["positive_images"], 17)
 
     def test_rejects_negative_underrepresentation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for split in ("train", "valid", "test"):
                 self.make_split(root, split, positive=99, negative=1)
-            with self.assertRaisesRegex(ValueError, "below required"):
+            with self.assertRaisesRegex(ValueError, "outside required range"):
                 audit_dataset(root, 0.14, 0.16)
 
     def test_rejects_unknown_image_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for split in ("train", "valid", "test"):
-                self.make_split(root, split, positive=8, negative=2)
+                self.make_split(root, split, positive=17, negative=3)
             path = root / "train" / "_annotations.coco.json"
             data = json.loads(path.read_text())
             data["annotations"][0]["image_id"] = 999
             path.write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError, "unknown image"):
-                audit_dataset(root, 0.10)
+                audit_dataset(root, 0.14, 0.16)
 
 
 if __name__ == "__main__":
