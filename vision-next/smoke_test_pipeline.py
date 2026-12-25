@@ -43,10 +43,22 @@ def main():
             raise RuntimeError("smoke test did not validate all three splits")
         if set(balance["splits"]) != {"train", "valid", "test"}:
             raise RuntimeError("smoke test did not audit all three splits")
+        if report["splits"]["train"]["positive_images"] != 30:
+            raise RuntimeError("smoke test did not enforce the per-source positive image cap")
         if not (combined / "dataset-manifest.json").is_file():
             raise RuntimeError("smoke test did not produce the combined manifest")
+
+        # A second run must reuse marker-verified splits instead of recopying them.
+        rerun = merge(
+            [positive], negative, combined,
+            negative_kinds={"dashboard_ui", "graphic_shapes", "non_candlestick_charts"},
+            negative_fraction=0.09,
+            max_positive_images_per_source_per_split=30,
+        )
+        if rerun["splits"] != report["splits"]:
+            raise RuntimeError("resumed merge changed the completed split summaries")
         print("CHARTROO_PIPELINE_SMOKE_TEST_PASSED")
-        print("Smoke-test split summary:", report["splits"])
+        print("Smoke-test split summary:", rerun["splits"])
 
 if __name__ == "__main__":
     main()
