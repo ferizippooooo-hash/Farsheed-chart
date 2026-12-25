@@ -48,6 +48,14 @@ class RenderOhlcDatasetTests(unittest.TestCase):
             self.assertGreater(ann["area"], 0)
             self.assertEqual(len(ann["body_bbox_xywh"]), 4)
 
+    def test_requires_all_three_nonempty_splits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_path = root / "ohlc.csv"
+            self.make_csv(csv_path, count=36)
+            with self.assertRaisesRegex(ValueError, "at least four non-overlapping windows"):
+                build_dataset(csv_path, root / "dataset", window=12, stride=12)
+
     def test_rejects_overlapping_split_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
