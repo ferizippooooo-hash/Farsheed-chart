@@ -347,3 +347,10 @@ values. A completed training job therefore establishes only a trained
 synthetic-domain candidate. It does **not** approve real-chart accuracy,
 non-chart rejection, or Android deployment. Those require a separately
 annotated real-screenshot benchmark and the deployment gate above.
+
+
+## Free GPU training route (Colab)
+
+A self-contained notebook is provided at [CHARTROO-free-GPU-training.ipynb](CHARTROO-free-GPU-training.ipynb). It embeds the audited data-preparation scripts, downloads the public Binance OHLC source archives, rebuilds and validates the balanced synthetic dataset, and runs a one-epoch RF-DETR-Seg pilot using the largest model size selected for the available GPU memory. It requires no GitHub token, Roboflow key, paid API, or local NVIDIA GPU. Open it with [Google Colab](https://colab.research.google.com/github/ferizippooooo-hash/Farsheed-chart/blob/e2cde2fa933504f6dcd89f302adf0ae2b090918f/vision-next/CHARTROO-free-GPU-training.ipynb), select a free GPU runtime, and run all cells. GPU availability and free-tier quotas are controlled by Colab and are not guaranteed. Never enable a paid plan for this project.
+
+The notebook's first training run is a technical pilot only. A checkpoint trained on rendered OHLC charts is not approved for real screenshots or Android integration. It must still pass a separately annotated real-screenshot benchmark.
