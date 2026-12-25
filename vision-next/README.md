@@ -268,3 +268,21 @@ The `combine_ohlc_csv.py` utility records each monthly source hash, row count an
 The `merge_coco_datasets.py` utility combines all positive per-candle datasets with empty-annotation negative images into one COCO dataset accepted by the Eye 2 validator. Only dashboard/UI and abstract-graphic negatives are included in the segmentation dataset. Disconnected candle-pattern cards are deliberately reserved for a future chart-type gate: labeling their illustrated candles as background for the candle segmenter could teach the wrong visual rule.
 
 The merged dataset is still entirely synthetic imagery, despite using real Binance market OHLC values. It is suitable for controlled pretraining and geometry checks, not as evidence of real-screenshot robustness. The four held-out CHARTROO screenshots remain untouched evaluation candidates. No training run or Android integration is authorized by a green CI result.
+
+
+## Hard-negative expansion and balance gate
+
+The negative generator now creates four distinct synthetic families: disconnected
+pattern cards (reserved for a separate chart-type gate), dashboard/watchlist UI,
+abstract graphic clutter, and non-candlestick statistical plots (line, ordinary
+bar, horizontal-bar and scatter charts). The segmentation merge includes only
+the latter three families; educational pattern cards remain excluded so their
+illustrated candles are not incorrectly taught as background.
+
+The CI build creates 500 examples per family per split. The merged segmentation
+dataset therefore includes 1,500 synthetic negative images per split (4,500
+total), alongside positive candle charts. The balance auditor reports image and
+instance counts, per-split negative fractions, and source categories, and fails
+if the negative-image fraction is below 10%. These negatives remain synthetic;
+they do not replace real photographs, real platform screenshots, or manually
+annotated real-chart negatives.
