@@ -245,9 +245,11 @@ class PriceMovementEngineTest {
         val image = syntheticCandlestickImage(candleCount = 9)
         val detection = CandleVisionEngine.analyze(image)
         assertTrue("Expected at least eight readable candles, got ${detection.candles.size}", detection.candles.size >= 8)
+        assertTrue("The nine-candle image itself must pass candle detection", detection.accepted)
 
         val result = PriceMovementEngine.analyze(image)
-        assertFalse("A nine-candle chart must not be rejected by a readability gate: ${result.reason}", result.reason.contains("زوم"))
+        assertFalse("A readable nine-candle chart must not be reported as visually unreadable: ${result.reason}", result.reason.contains("زوم"))
+        assertTrue("The readable candle path must be preserved even when structural pivots are insufficient", result.path.size >= 8)
     }
 
     @Test
