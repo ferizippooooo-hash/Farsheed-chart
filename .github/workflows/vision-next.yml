@@ -40,6 +40,7 @@ jobs:
         run: |
           python -m py_compile \
             vision-next/validate_dataset.py \
+            vision-next/render_ohlc_dataset.py \
             vision-next/train.py \
             vision-next/smoke_inference.py \
             vision-next/download_space307_dataset.py \
@@ -49,6 +50,30 @@ jobs:
         env:
           PYTHONPATH: vision-next
         run: python -m unittest discover -s vision-next/tests -v
+      - name: Exercise OHLC renderer and strict COCO validator
+        run: |
+          mkdir -p artifacts/ohlc-pilot
+          python - <<'PY'
+          import csv, math
+          path = "artifacts/ohlc-pilot/pilot.csv"
+          with open(path, "w", newline="") as f:
+              writer = csv.DictWriter(f, fieldnames=["Open", "High", "Low", "Close"])
+              writer.writeheader()
+              price = 100.0
+              for i in range(240):
+                  op = price
+                  delta = 0.35 * math.sin(i / 5.0) + (0.12 if i % 3 else -0.18)
+                  close = op + delta
+                  writer.writerow({"Open": op, "High": max(op, close) + 0.25 + (i % 4) * 0.04,
+                                   "Low": min(op, close) - 0.22 - (i % 5) * 0.03, "Close": close})
+                  price = close
+          PY
+          python vision-next/render_ohlc_dataset.py \
+            --csv artifacts/ohlc-pilot/pilot.csv \
+            --output artifacts/ohlc-pilot/dataset \
+            --window 40
+          python vision-next/validate_dataset.py \
+            --dataset-dir artifacts/ohlc-pilot/dataset
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four real screenshots
@@ -61,5 +86,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rfdetr-2xlarge-real-chart-smoke
-          path: artifacts/zero-shot-smoke/
+          path: |
+            artifacts/zero-shot-smoke/
+            artifacts/ohlc-pilot/
           if-no-files-found: warn
