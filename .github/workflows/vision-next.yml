@@ -41,6 +41,7 @@ jobs:
           python -m py_compile \
             vision-next/validate_dataset.py \
             vision-next/render_ohlc_dataset.py \
+            vision-next/download_binance_ohlc.py \
             vision-next/train.py \
             vision-next/smoke_inference.py \
             vision-next/download_space307_dataset.py \
@@ -74,6 +75,18 @@ jobs:
             --window 40
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/ohlc-pilot/dataset
+      - name: Build a real-market OHLC rendered pilot from Binance public data
+        run: |
+          mkdir -p artifacts/binance-pilot
+          python vision-next/download_binance_ohlc.py \
+            --symbol BTCUSDT --interval 1m --year 2026 --month 11 \
+            --output artifacts/binance-pilot/BTCUSDT-1m-2026-11.csv
+          python vision-next/render_ohlc_dataset.py \
+            --csv artifacts/binance-pilot/BTCUSDT-1m-2026-11.csv \
+            --output artifacts/binance-pilot/rendered-dataset \
+            --window 80
+          python vision-next/validate_dataset.py \
+            --dataset-dir artifacts/binance-pilot/rendered-dataset
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four real screenshots
@@ -89,4 +102,5 @@ jobs:
           path: |
             artifacts/zero-shot-smoke/
             artifacts/ohlc-pilot/
+            artifacts/binance-pilot/
           if-no-files-found: warn
