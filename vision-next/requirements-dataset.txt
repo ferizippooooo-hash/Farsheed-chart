@@ -1,0 +1,2 @@
+roboflow>=1.1.0
+Pillow>=10.0,<13
