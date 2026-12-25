@@ -37,7 +37,7 @@ class RealChartBaselineTest {
         report.appendLine()
 
         imageNames.forEach { imageName ->
-            val source = targetContext.assets.open("real_charts/sample_01/$imageName").use {
+            val source = instrumentation.context.assets.open("real_charts/sample_01/$imageName").use {
                 BitmapFactory.decodeStream(it)
             }
             assertNotNull("Could not decode real PNG chart: $imageName", source)
