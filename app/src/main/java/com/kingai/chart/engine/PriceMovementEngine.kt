@@ -286,7 +286,10 @@ object PriceMovementEngine {
             plotTop = detection.plotTop,
             plotBottom = detection.plotBottom,
             coverage = coverage.coerceIn(0.0, 1.0),
-            accepted = points.size >= 8 && pivots.size >= 2
+            // Path readability and structural pivot sufficiency are separate concerns.
+            // Eight reliable candle closes are enough to preserve the visible path; the
+            // downstream structure stage decides whether there are enough pivots to label swings.
+            accepted = points.size >= 8
         ).takeIf { it.accepted }
     }
 
