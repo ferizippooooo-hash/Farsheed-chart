@@ -72,6 +72,9 @@ class RasterConsistencyTests(unittest.TestCase):
                 expected = expected_pixels_from_geometry(annotation)
                 self.assertEqual(actual, expected, f"mask mismatch for annotation {annotation['id']}")
                 self.assertEqual(annotation["area"], float(len(expected)))
+                pixels = rendered.load()
+                expected_color = tuple(annotation["rendered_color_rgb"])
+                self.assertTrue(all(pixels[x, y] == expected_color for x, y in actual))
                 self.assertGreater(len(actual), 0)
                 self.assertFalse(occupied.intersection(actual),
                                  f"candle masks overlap at annotation {annotation['id']}")
