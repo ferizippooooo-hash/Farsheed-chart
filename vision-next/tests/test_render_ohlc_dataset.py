@@ -18,9 +18,10 @@ class RenderOhlcDatasetTests(unittest.TestCase):
             price = 100.0
             for i in range(count):
                 op = price
-                close = price + (0.7 if i % 2 == 0 else -0.45)
-                writer.writerow({"Open": op, "High": max(op, close) + 0.8,
-                                 "Low": min(op, close) - 0.6, "Close": close})
+                delta = (0.7 + (i % 5) * 0.13) if i % 2 == 0 else (-0.45 - (i % 7) * 0.09)
+                close = price + delta
+                writer.writerow({"Open": op, "High": max(op, close) + 0.55 + (i % 4) * 0.07,
+                                 "Low": min(op, close) - 0.42 - (i % 6) * 0.05, "Close": close})
                 price = close
 
     def test_builds_coco_masks_and_geometry_metadata(self):
