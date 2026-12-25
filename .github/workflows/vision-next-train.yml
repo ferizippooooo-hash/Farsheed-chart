@@ -14,7 +14,7 @@ on:
         default: "51813404827"
         type: string
       epochs:
-        description: "Maximum training epochs (recommended initial run: 30)"
+        description: "Maximum training epochs (initial technical pilot: 1)"
         required: true
         default: "1"
         type: string
