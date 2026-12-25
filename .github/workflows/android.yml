@@ -31,7 +31,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
@@ -46,7 +45,10 @@ jobs:
             "system-images;android-35;google_apis;x86_64"
 
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Run Android lint
+        run: ./gradlew --no-daemon lintDebug
 
       - name: Grant runner access to KVM
         run: |
@@ -68,8 +70,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            gradle --no-daemon connectedDebugAndroidTest; test_status=$?; mkdir -p app/build/reports; if [ "$test_status" -ne 0 ]; then echo "Real-chart instrumentation test failed; preserving its exit code."; exit "$test_status"; fi; if ! adb exec-out run-as com.kingai.chart cat files/real-chart-baseline.txt > app/build/reports/real-chart-baseline.txt; then echo "ERROR: Instrumentation test passed, but the baseline report could not be read from app internal storage."; exit 1; fi; if [ ! -s app/build/reports/real-chart-baseline.txt ]; then echo "ERROR: Baseline report was retrieved but is empty."; exit 1; fi; echo "Baseline report retrieved successfully:"; wc -c app/build/reports/real-chart-baseline.txt; head -n 8 app/build/reports/real-chart-baseline.txt
+          script: bash .github/scripts/collect-real-chart-baseline.sh
 
       - name: Upload real chart baseline report
         if: always()
@@ -77,10 +78,10 @@ jobs:
         with:
           name: real-chart-baseline
           path: app/build/reports/real-chart-baseline.txt
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload CHARTROO APK
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 package com.kingai.chart.engine
 
 import android.graphics.BitmapFactory
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -25,6 +26,7 @@ class RealChartBaselineTest {
         )
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
+        val processedImageNames = mutableListOf<String>()
         val report = StringBuilder()
         report.appendLine("CHARTROO REAL-CHART PNG BASELINE")
         report.appendLine("Sources are genuine committed PNG screenshots; engines are unchanged.")
@@ -43,6 +45,7 @@ class RealChartBaselineTest {
 
                 val candleResult = CandleVisionEngine.analyze(image)
                 val chartResult = ChartVisionEngine.analyze(image)
+                processedImageNames += imageName
 
                 report.appendLine("SOURCE=$imageName FORMAT=PNG")
                 report.appendLine("SIZE=${bitmap.width}x${bitmap.height}")
@@ -76,7 +79,7 @@ class RealChartBaselineTest {
             }
         }
 
-        assertEquals("All four committed real PNG charts must be included", 4, imageNames.size)
+        assertEquals("Every committed real PNG chart must be processed", imageNames, processedImageNames)
         check(report.isNotEmpty()) { "Baseline report is empty" }
         val reportFile = File(targetContext.filesDir, "real-chart-baseline.txt")
         reportFile.writeText(report.toString())
@@ -84,6 +87,8 @@ class RealChartBaselineTest {
             "Baseline report was not written: ${reportFile.absolutePath}"
         }
         println("BASELINE_REPORT_WRITTEN=${reportFile.absolutePath}")
-        println(report.toString())
+        Log.i("CHARTROO_BASELINE", "CHARTROO_REAL_CHART_BASELINE_BEGIN")
+        report.toString().lineSequence().forEach { line -> Log.i("CHARTROO_BASELINE", line) }
+        Log.i("CHARTROO_BASELINE", "CHARTROO_REAL_CHART_BASELINE_END")
     }
 }

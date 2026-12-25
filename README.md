@@ -1,8 +1,8 @@
-# CHARTROO 0.8.0
+# CHARTROO 0.8.3
 
 Android chart-image review prototype built with Kotlin and Jetpack Compose.
 
-## Included in 0.8.0
+## Included in 0.8.3
 
 - Preserves the existing Persian RTL interface, four dark neon themes, profile, and local preferences.
 - Replaces the old email/arrow decoration on the home screen with clear vector-style email and Telegram marks.
@@ -11,7 +11,8 @@ Android chart-image review prototype built with Kotlin and Jetpack Compose.
 - Computes RSI(14), EMA(9/21) alignment, ATR-relative visual range, and DMI/ADX(14) when enough candles can be extracted.
 - Uses recent swing highs/lows to describe a basic visible market structure and short-range break attempt.
 - Does not request camera access or network access; image selection is from the device's file picker.
-- Adds JVM unit tests with synthetic chart and non-chart images. CI runs tests before building the debug APK.
+- Adds JVM unit tests and Android instrumentation baseline tests over committed real PNG chart screenshots.
+- CI uses the checked-in Gradle 8.9 wrapper, runs unit tests and Android lint, executes the real-chart instrumentation test, and builds the debug APK.
 
 ## Important capability boundaries
 
@@ -34,9 +35,9 @@ The old Android application ID and namespace are intentionally preserved so this
 
 ## Build
 
-GitHub Actions uses Java 17, Gradle 8.9, Android SDK 35, and the project's existing Android Gradle Plugin 8.7.3 / Kotlin 2.0.21 versions. The workflow runs `testDebugUnitTest` before `assembleDebug`.
+Use `./gradlew` (or `gradlew.bat` on Windows). The checked-in wrapper pins Gradle 8.9. GitHub Actions uses Java 17 and Android SDK 35 with Android Gradle Plugin 8.7.3 / Kotlin 2.0.21. CI runs unit tests, Android lint, the real-chart instrumentation baseline, and the debug APK build.
 
-Open the repository's **Actions** tab after committing to `main`. Download the artifact named `CHARTROO-v0.8.0-debug-apk` only after the workflow completes successfully.
+Open the repository's **Actions** tab after committing to `main`. Download the artifact named `CHARTROO-debug-apk` only after the workflow completes successfully.
 
 ## Support
 

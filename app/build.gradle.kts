@@ -12,8 +12,8 @@ android {
         applicationId = "com.kingai.chart"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.8.1"
+        versionCode = 10
+        versionName = "0.8.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
