@@ -10,8 +10,13 @@ class MergeCocoTests(unittest.TestCase):
             folder=root/split; folder.mkdir(parents=True)
             # Distinct fixtures per split are required: the merger correctly
             # rejects identical image bytes leaking across train/valid/test.
-            split_color=(color[0],color[1],(color[2]+index*37)%256)
-            name=f"{split}.png"; Image.new("RGB",(16,16),split_color).save(folder/name)
+            split_color=(color[0],color[1],color[2])
+            name=f"{split}.png"
+            image_fixture=Image.new("RGB",(16,16),split_color)
+            # Encode the split index into a pixel pattern so each split has
+            # distinct bytes even if a future palette change reuses a color.
+            image_fixture.putpixel((index,index),((index+1)*31%256,color[1],color[2]))
+            image_fixture.save(folder/name)
             image={"id":1,"file_name":name,"width":16,"height":16}
             anns=[]
             if negative: image["negative_type"]="dashboard_ui"
