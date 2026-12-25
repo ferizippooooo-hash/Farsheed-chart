@@ -32,7 +32,9 @@ def main() -> None:
     grad_accum_steps = int(os.environ.get("CHARTROO_GRAD_ACCUM_STEPS", "16"))
     workers = int(os.environ.get("CHARTROO_NUM_WORKERS", "4"))
 
-    model = RFDETRSeg2XLarge()
+    # gradient_checkpointing is a model-constructor option in RF-DETR 1.14.0,
+    # not a train() keyword. The notes keyword is supported by train().
+    model = RFDETRSeg2XLarge(gradient_checkpointing=True)
     model.train(
         dataset_dir=str(dataset_dir),
         output_dir=str(output_dir),
@@ -42,7 +44,6 @@ def main() -> None:
         num_workers=workers,
         resolution=768,
         lr=5e-5,
-        gradient_checkpointing=True,
         early_stopping=True,
         notes={
             "project": "CHARTROO",
