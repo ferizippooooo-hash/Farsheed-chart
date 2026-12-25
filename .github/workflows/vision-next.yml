@@ -19,7 +19,7 @@ concurrency:
 jobs:
   python-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout isolated vision branch
         uses: actions/checkout@v5
@@ -43,6 +43,8 @@ jobs:
             vision-next/render_ohlc_dataset.py \
             vision-next/render_negative_dataset.py \
             vision-next/download_binance_ohlc.py \
+            vision-next/combine_ohlc_csv.py \
+            vision-next/merge_coco_datasets.py \
             vision-next/train.py \
             vision-next/smoke_inference.py \
             vision-next/download_space307_dataset.py \
@@ -74,35 +76,53 @@ jobs:
             --csv artifacts/ohlc-pilot/pilot.csv \
             --output artifacts/ohlc-pilot/dataset \
             --window 40
-          python vision-next/validate_dataset.py \
-            --dataset-dir artifacts/ohlc-pilot/dataset
+          python vision-next/validate_dataset.py --dataset-dir artifacts/ohlc-pilot/dataset
       - name: Build synthetic hard-negative dataset
         run: |
           python vision-next/render_negative_dataset.py \
             --output artifacts/hard-negatives \
             --per-kind-per-split 20
-          python vision-next/validate_dataset.py \
-            --dataset-dir artifacts/hard-negatives
-      - name: Build diversified real-market OHLC rendered datasets
+          python vision-next/validate_dataset.py --dataset-dir artifacts/hard-negatives
+      - name: Build six-month chronological real-market OHLC datasets
         run: |
           mkdir -p artifacts/market-datasets
+          months=(06 07 08 09 10 11)
           for symbol in BTCUSDT ETHUSDT BNBUSDT SOLUSDT; do
-            for month in 10 11; do
-              for interval in 1m 3m 5m 15m 1h 4h; do
-                stem="${symbol}-${interval}-2026-${month}"
-                folder="artifacts/market-datasets/${stem}"
-                mkdir -p "$folder"
+            for interval in 1m 3m 5m 15m 1h 4h; do
+              stem="${symbol}-${interval}-2026-06-to-11"
+              folder="artifacts/market-datasets/${stem}"
+              parts_dir="${folder}/monthly-parts"
+              mkdir -p "$parts_dir"
+              parts=()
+              for month in "${months[@]}"; do
+                part="${parts_dir}/${symbol}-${interval}-2026-${month}.csv"
                 python vision-next/download_binance_ohlc.py \
-                  --symbol "$symbol" --interval "$interval" --year 2026 --month "$month" \
-                  --output "$folder/source.csv"
-                window=80
-                if [ "$interval" = "4h" ]; then window=40; fi
-                python vision-next/render_ohlc_dataset.py \
-                  --csv "$folder/source.csv" --output "$folder/dataset" --window "$window"
-                python vision-next/validate_dataset.py --dataset-dir "$folder/dataset"
+                  --symbol "$symbol" --interval "$interval" --year 2026 --month "$((10#$month))" \
+                  --output "$part"
+                parts+=("$part")
               done
+              python vision-next/combine_ohlc_csv.py \
+                --inputs "${parts[@]}" --output "${folder}/source.csv"
+              window=80
+              if [ "$interval" = "4h" ]; then window=40; fi
+              python vision-next/render_ohlc_dataset.py \
+                --csv "${folder}/source.csv" --output "${folder}/dataset" --window "$window"
+              python vision-next/validate_dataset.py --dataset-dir "${folder}/dataset"
             done
           done
+      - name: Merge candle charts with segmentation-safe hard negatives
+        run: |
+          positive_datasets=()
+          for dataset in artifacts/market-datasets/*/dataset; do
+            positive_datasets+=("$dataset")
+          done
+          python vision-next/merge_coco_datasets.py \
+            --positive-datasets "${positive_datasets[@]}" \
+            --negative-dataset artifacts/hard-negatives \
+            --negative-kinds dashboard_ui graphic_shapes \
+            --output artifacts/combined-candle-dataset
+          python vision-next/validate_dataset.py \
+            --dataset-dir artifacts/combined-candle-dataset
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four held-out real screenshots
@@ -120,4 +140,5 @@ jobs:
             artifacts/ohlc-pilot/
             artifacts/hard-negatives/
             artifacts/market-datasets/
+            artifacts/combined-candle-dataset/
           if-no-files-found: warn
