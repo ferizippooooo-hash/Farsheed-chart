@@ -129,6 +129,8 @@ def main() -> None:
         early_stopping=True,
         early_stopping_patience=8,
         early_stopping_min_delta=0.001,
+        skip_best_epochs=1,
+        checkpoint_interval=1,
         tensorboard=True,
     )
 
