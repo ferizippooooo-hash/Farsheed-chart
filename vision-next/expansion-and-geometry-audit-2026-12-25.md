@@ -24,6 +24,8 @@ production engines, application UI and `main` branch were not modified.
   - Expanded the CI matrix to four Binance Spot symbols, October and November
     2026, and six intervals: 1m, 3m, 5m, 15m, 1h and 4h.
   - Added hard-negative generation and strict COCO validation to the workflow.
+  - Uses 40-candle windows for 4h monthly data (80 for other intervals), so
+    the monthly 4h archives can still populate train/valid/test.
   - Increased the job timeout to 60 minutes for the larger data matrix.
 - `84d87de408458cac9b57852ec1675cbfc783d7ad`
   - Documented the geometry audit, synthetic-negative scope and expanded matrix.
