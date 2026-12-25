@@ -44,6 +44,14 @@ jobs:
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Upload real chart baseline report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-chart-baseline
+          path: app/build/reports/real-chart-baseline.txt
+          if-no-files-found: warn
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
