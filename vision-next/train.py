@@ -41,7 +41,19 @@ def main() -> None:
     # without installing the CUDA training stack.
     import torch
     import rfdetr
-    from rfdetr import RFDETRSeg2XLarge
+    # Choose the largest segmentation model that the free GPU can realistically host.
+    # The default remains 2XLarge for owner-managed high-memory GPU runners.
+    model_size = os.environ.get("CHARTROO_MODEL_SIZE", "2xlarge").strip().lower()
+    model_classes = {
+        "large": "RFDETRSegLarge",
+        "xlarge": "RFDETRSegXLarge",
+        "2xlarge": "RFDETRSeg2XLarge",
+    }
+    if model_size not in model_classes:
+        raise SystemExit("CONFIG_ERROR: CHARTROO_MODEL_SIZE must be large, xlarge, or 2xlarge")
+    model_class = getattr(rfdetr, model_classes[model_size], None)
+    if model_class is None:
+        raise SystemExit(f"MODEL_ERROR: installed rfdetr does not expose {model_classes[model_size]}")
 
     dataset_dir = Path(os.environ["CHARTROO_DATASET_DIR"]).expanduser().resolve()
     output_dir = Path(os.environ.get(
@@ -79,7 +91,7 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata: dict[str, Any] = {
         "project": "CHARTROO",
-        "model": "RF-DETR-Seg-2XLarge",
+        "model": f"RF-DETR-Seg-{model_size}",
         "rfdetr_version": getattr(rfdetr, "__version__", "unknown"),
         "dataset_dir_name": dataset_dir.name,
         "dataset_manifest_sha256": _sha256(manifest_path),
@@ -115,7 +127,7 @@ def main() -> None:
 
     # gradient_checkpointing is a model-constructor option, not train() config.
     # The model adapts its classification head to the one COCO category.
-    model = RFDETRSeg2XLarge(gradient_checkpointing=True)
+    model = model_class(gradient_checkpointing=True)
     model.train(
         dataset_dir=str(dataset_dir),
         output_dir=str(output_dir),
