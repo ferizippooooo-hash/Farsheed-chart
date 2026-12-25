@@ -1,10 +1,32 @@
 # CHARTROO Vision Next
 
-This directory contains an isolated research pipeline for the locked primary model:
+This directory contains an isolated research pipeline for CHARTROO's three-eye
+vision architecture. The current primary candle-segmentation candidate is
 **RF-DETR-Seg-2XLarge**, fine-tuned for individual candlestick instance masks.
 
 It is deliberately separate from the Android application. Nothing here changes
-`CandleVisionEngine`, `ChartVisionEngine`, the production UI, or the `main` branch.
+`CandleVisionEngine`, `ChartVisionEngine`, the production UI, or the `main`
+branch.
+
+## Three-eye architecture
+
+1. **Eye 1 — existing pixel geometry:** the current CandleVisionEngine /
+   ChartVisionEngine path. It provides source-pixel candidates and geometry;
+   its known real-chart baseline weaknesses remain unresolved.
+2. **Eye 2 — RF-DETR-Seg-2XLarge:** the candidate instance-segmentation eye.
+   COCO weights are only a runtime smoke test; the model must be fine-tuned on
+   per-candle masks before candle outputs can be trusted.
+3. **Eye 3 — Space307 chart detector (YOLOv10x):** an independently trained
+   chart-layout and UI-element detector candidate. Its public project is
+   bounding-box object detection, not per-candle instance segmentation. It is
+   not yet integrated into Android because local checkpoint availability,
+   model-specific licensing, and offline inference have not been verified.
+   See [the full audit](space307-third-eye-audit.md).
+
+The three eyes must run independently on the same single image. A future fusion
+stage must preserve disagreements and abstain when evidence conflicts; it must
+not use a naive majority vote. Eye 3 is not a source of precise candle geometry.
+`PriceMovementEngine` remains a downstream interpreter, not a visual eye.
 
 ## What is implemented
 
@@ -13,6 +35,7 @@ It is deliberately separate from the Android application. Nothing here changes
 - A pretrained-checkpoint inference smoke test that writes per-image JSON and
   mask-overlay PNG artifacts.
 - A branch-specific GitHub Actions workflow for repeatable CPU smoke testing.
+- A documented Space307 third-eye audit and integration gate.
 
 ## Important limits
 
@@ -22,8 +45,8 @@ candidates**. They are not training data and currently do not have verified
 per-candle instance masks or exact body/wick endpoint labels. The baseline
 counts from the old engine are not ground truth.
 
-The public datasets reviewed so far are not suitable as candle-mask training
-data without further work:
+Public datasets reviewed so far are not directly suitable as candle-mask
+training data without further work:
 
 - `StephanAkkerman/stock-charts` is an image-level chart/non-chart
   classification dataset; it does not provide per-candle masks.
@@ -31,9 +54,9 @@ data without further work:
   labels; its public model/classes do not establish that the released labels
   are instance-segmentation masks.
 
-They may be useful for a separate image-type gate after their actual files and
-license terms are checked, but must not be passed directly to this segmentation
-training script as if they contained candle masks.
+They may help bootstrap image-type or chart-layout recognition after the
+actual annotation files and license terms are checked. Do not pass them to the
+RF-DETR segmentation training script as if they contained candle masks.
 
 ## Environment
 
@@ -121,11 +144,11 @@ python vision-next/smoke_inference.py \
 
 ## Deployment gate
 
-Do not integrate into Android until a fine-tuned checkpoint passes a genuinely
-annotated, untouched real-screenshot evaluation. Report candle precision,
-recall, F1, count error, mask IoU, body/wick endpoint error in original pixels,
-false acceptance on non-chart and educational images, latency, peak memory and
-device compatibility.
+Do not integrate any new model into Android until a fine-tuned checkpoint
+passes a genuinely annotated, untouched real-screenshot evaluation. Report
+candle precision, recall, F1, count error, mask IoU, body/wick endpoint error
+in original pixels, false acceptance on non-chart and educational images,
+latency, peak memory and device compatibility.
 
 The upstream TFLite conversion path is currently documented as experimental.
 Prefer ONNX as the first portable export candidate, then verify the actual
