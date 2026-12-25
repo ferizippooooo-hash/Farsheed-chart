@@ -7,28 +7,33 @@ production engines, application UI and `main` branch were not modified.
 
 ## Changes committed
 
-- `36ad47287c74ca9a1b0b231d1f56d6071bd90a62`
-  - Added an independent pixel-center COCO polygon rasterizer test.
+- `vision-next/tests/test_raster_consistency.py`
+  - Adds an independent pixel-center COCO polygon rasterizer test.
   - Reconstructs each candle mask separately from exported body bounds and
     upper/lower wick endpoints.
   - Checks exact mask equality, per-instance area, instance coverage and
     overlap between adjacent candles.
-- `5dd5e3955afcc3ae095d4af0734a1e9bee6ddfb0`
-  - Added a reproducible synthetic hard-negative generator with three groups:
+- `vision-next/render_negative_dataset.py` and
+  `vision-next/tests/test_negative_dataset.py`
+  - Add a reproducible synthetic hard-negative generator with three groups:
     disconnected educational pattern cards, dashboard/UI mockups and abstract
     non-chart graphics.
-  - Negative images have empty COCO annotation arrays.
-- `5198503da2e485f96fa693dec8749ca16b9907a4`
-  - Added tests for all three negative splits and empty-annotation accounting.
-- `437c6b50e298c2d0cc0435132c7371e2e9c66230`
-  - Expanded the CI matrix to four Binance Spot symbols, October and November
+  - Negative images have empty COCO annotation arrays; filenames are unique
+    across train/valid/test.
+- `.github/workflows/vision-next.yml`
+  - Expands the CI matrix to four Binance Spot symbols, October and November
     2026, and six intervals: 1m, 3m, 5m, 15m, 1h and 4h.
-  - Added hard-negative generation and strict COCO validation to the workflow.
+  - Adds hard-negative generation and strict COCO validation.
   - Uses 40-candle windows for 4h monthly data (80 for other intervals), so
-    the monthly 4h archives can still populate train/valid/test.
-  - Increased the job timeout to 60 minutes for the larger data matrix.
-- `84d87de408458cac9b57852ec1675cbfc783d7ad`
-  - Documented the geometry audit, synthetic-negative scope and expanded matrix.
+    the monthly 4h archives can populate train/valid/test.
+  - Increases the job timeout to 60 minutes for the larger data matrix.
+- `vision-next/README.md` documents the geometry audit, synthetic-negative
+  scope and expanded matrix.
+
+The first CI attempt (run 51) correctly failed because negative-image filenames
+were duplicated across splits. The generator was corrected to prefix each
+filename with its split. Run 52 is testing that correction and the expanded
+pipeline.
 
 ## Interpretation and limitations
 
@@ -46,10 +51,11 @@ under anti-aliasing or screenshot transformations.
 ## CI status
 
 The workflow definition includes the new tests and expanded data generation.
-At the time this report was written, no GitHub Actions run had been returned
-for the new commits. Therefore the new test suite and expanded archive matrix
-are **implemented but not yet CI-verified**. Do not treat this report as a
-passing build or as evidence that a fine-tuned model exists.
+Run 51 failed at the negative dataset unit test because of cross-split filename
+collisions. That defect was fixed. Run 52 is currently executing against the
+corrected branch head; its final result and artifacts must be checked before
+the expanded pipeline can be called verified. Do not treat an in-progress run
+as a passing build or as evidence that a fine-tuned model exists.
 
 ## Model status
 
