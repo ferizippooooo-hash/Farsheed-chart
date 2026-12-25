@@ -184,3 +184,31 @@ latency, peak memory and device compatibility.
 ONNX is the first portable export candidate, but it must be tested with the
 actual Android runtime, operator coverage and numerical parity. TFLite/LiteRT
 and ExecuTorch remain options only after conversion and device tests pass.
+
+
+## Controlled OHLC renderer (synthetic geometry data)
+
+A deterministic Pillow-based renderer can create controlled chart images and
+COCO instance masks directly from an OHLC CSV. It emits separate polygon
+components for each candle's body and visible upper/lower wick, plus explicit
+body bounding boxes and wick endpoint coordinates. This is a geometry-data
+generator, not a real-screenshot substitute.
+
+Input CSV columns: Open, High, Low, Close (case-insensitive). Example:
+
+```bash
+python vision-next/render_ohlc_dataset.py \
+  --csv /path/to/ohlc.csv \
+  --output datasets/rendered-ohlc-pilot \
+  --window 80
+python vision-next/validate_dataset.py \
+  --dataset-dir datasets/rendered-ohlc-pilot
+```
+
+The renderer partitions chronological, non-overlapping windows into train,
+valid and test. It records source CSV hash, source row ranges and a
+`rendered_synthetic` marker. Do not mix these results with real screenshot
+metrics. The generated polygons encode the renderer's exact pixel geometry;
+they do not teach robustness to arbitrary chart-platform UI, anti-aliasing,
+overlays or screenshot artifacts. Those require separately annotated real
+screenshots.
