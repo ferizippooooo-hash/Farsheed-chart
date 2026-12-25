@@ -82,7 +82,7 @@ jobs:
         run: |
           python vision-next/render_negative_dataset.py \
             --output artifacts/hard-negatives \
-            --per-kind-per-split 600
+            --per-kind-per-split 900
           python vision-next/validate_dataset.py --dataset-dir artifacts/hard-negatives
       - name: Build six-month chronological real-market OHLC datasets
         run: |
@@ -121,12 +121,14 @@ jobs:
             --positive-datasets "${positive_datasets[@]}" \
             --negative-dataset artifacts/hard-negatives \
             --negative-kinds dashboard_ui graphic_shapes non_candlestick_charts \
+            --negative-fraction 0.15 \
             --output artifacts/combined-candle-dataset
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/combined-candle-dataset
           python vision-next/audit_dataset_balance.py \
             --dataset-dir artifacts/combined-candle-dataset \
-            --minimum-negative-fraction 0.10
+            --minimum-negative-fraction 0.14 \
+            --maximum-negative-fraction 0.16
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four held-out real screenshots
