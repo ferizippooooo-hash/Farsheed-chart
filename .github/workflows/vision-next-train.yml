@@ -1,6 +1,11 @@
 name: CHARTROO Vision Next - GPU Fine-tuning
 
 on:
+  push:
+    branches:
+      - "vision-next/rf-detr-candle-proof"
+    paths:
+      - "vision-next/TRAINING_REQUEST.md"
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -11,7 +16,7 @@ on:
       epochs:
         description: "Maximum training epochs (recommended initial run: 30)"
         required: true
-        default: "30"
+        default: "1"
         type: string
       batch_size:
         description: "Per-GPU batch size; start conservatively"
@@ -34,6 +39,7 @@ concurrency:
 
 jobs:
   train-eye-2:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[start-gpu-training]')
     # Requires an owner-managed NVIDIA/CUDA self-hosted runner. Never fall back
     # to GitHub's CPU-only hosted runner for this 2XLarge training job.
     runs-on: [self-hosted, linux, x64, gpu]
