@@ -6,9 +6,12 @@ from validate_dataset import validate_dataset
 
 class MergeCocoTests(unittest.TestCase):
     def make_dataset(self,root:Path,negative:bool,color):
-        for split in ("train","valid","test"):
+        for index,split in enumerate(("train","valid","test")):
             folder=root/split; folder.mkdir(parents=True)
-            name=f"{split}.png"; Image.new("RGB",(16,16),color).save(folder/name)
+            # Distinct fixtures per split are required: the merger correctly
+            # rejects identical image bytes leaking across train/valid/test.
+            split_color=(color[0],color[1],(color[2]+index*37)%256)
+            name=f"{split}.png"; Image.new("RGB",(16,16),split_color).save(folder/name)
             image={"id":1,"file_name":name,"width":16,"height":16}
             anns=[]
             if negative: image["negative_type"]="dashboard_ui"
