@@ -252,7 +252,9 @@ reviewed negative examples before deployment.
 
 The branch workflow now expands the Binance OHLC matrix to four symbols
 (BTCUSDT, ETHUSDT, BNBUSDT, SOLUSDT), two months (October and November 2026)
-and six intervals (1m, 3m, 5m, 15m, 1h, 4h). Every resulting chart image is
+and six intervals (1m, 3m, 5m, 15m, 1h, 4h). It uses 80-candle windows except
+for 4h data, which uses 40-candle windows so each monthly source has enough
+non-overlapping windows to populate all three splits. Every resulting chart image is
 still renderer-generated; the source candles are market OHLC data, not
 platform screenshots. The workflow also validates and archives the synthetic
 hard-negative splits and runs the independent raster tests.
