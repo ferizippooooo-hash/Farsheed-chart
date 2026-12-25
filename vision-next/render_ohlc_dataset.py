@@ -60,8 +60,15 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
         raise ValueError("a chart window needs at least two candles")
     rng = random.Random(seed)
     palette = PALETTES[rng.randrange(len(PALETTES))]
-    left, top, right, bottom = 28, 22, width - 58, height - 28
+    left = rng.randint(18, 42)
+    top = rng.randint(18, 34)
+    right = width - rng.randint(42, 86)
+    bottom = height - rng.randint(22, 42)
     plot_w, plot_h = right - left, bottom - top
+    candle_width_ratio = rng.choice((0.34, 0.46, 0.58, 0.72, 0.84))
+    grid_count = rng.randint(2, 7)
+    draw_axis_labels = rng.choice((True, False))
+    draw_vertical_grid = rng.choice((True, False))
     lows = [r["low"] for r in rows]
     highs = [r["high"] for r in rows]
     lo, hi = min(lows), max(highs)
@@ -75,12 +82,20 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
         return max(top, min(bottom - 1, round(bottom - (price - lo) / (hi - lo) * plot_h)))
     image = Image.new("RGB", (width, height), palette["bg"])
     draw = ImageDraw.Draw(image)
-    for i in range(1, 5):
-        y = top + round(i * plot_h / 5)
+    for i in range(1, grid_count + 1):
+        y = top + round(i * plot_h / (grid_count + 1))
         draw.line((left, y, right, y), fill=palette["grid"], width=1)
+    if draw_vertical_grid:
+        for i in range(1, 5):
+            x = left + round(i * plot_w / 5)
+            draw.line((x, top, x, bottom), fill=palette["grid"], width=1)
+    if draw_axis_labels:
+        for i in range(1, 5):
+            price = hi - (hi - lo) * i / 5
+            draw.text((right + 4, top + round(i * plot_h / 5) - 5), f"{price:.2f}", fill=palette["axis"])
     n = len(rows)
     step = plot_w / n
-    candle_w = max(2, min(10, int(step * 0.58)))
+    candle_w = max(1, min(12, int(step * candle_width_ratio)))
     annotations = []
     for idx, row in enumerate(rows):
         cx = round(left + (idx + 0.5) * step)
@@ -116,7 +131,12 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
         })
     image.save(out_path, format="PNG")
     return {"id": image_id, "file_name": out_path.name, "width": width, "height": height,
-            "source": "rendered_synthetic"}, annotations
+            "source": "rendered_synthetic",
+            "render_style": {"candle_width_ratio": candle_width_ratio,
+                             "grid_count": grid_count,
+                             "axis_labels": draw_axis_labels,
+                             "vertical_grid": draw_vertical_grid,
+                             "plot_margins": [left, top, width - right, height - bottom]}}, annotations
 
 def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 768,
                   height: int = 512, stride: int | None = None) -> dict:
