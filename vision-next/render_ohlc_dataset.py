@@ -55,13 +55,6 @@ def load_ohlc(path: Path) -> list[dict[str, float]]:
         raise ValueError("at least 12 valid OHLC rows are required")
     return rows
 
-def load_ohlc(path: Path) -> list[dict[str, float]]:
-    """Compatibility helper for small tests; production rendering uses iter_ohlc."""
-    rows = list(iter_ohlc(path))
-    if len(rows) < 12:
-        raise ValueError("at least 12 valid OHLC rows are required")
-    return rows
-
 def rect_polygon(x0: int, y0: int, x1: int, y1: int) -> list[float]:
     return [float(x0), float(y0), float(x1 + 1), float(y0),
             float(x1 + 1), float(y1 + 1), float(x0), float(y1 + 1)]
@@ -168,8 +161,8 @@ def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 7
     source_sha = sha256_file(csv_path)
     source_seed = int(source_sha[:8], 16)
     window_count = (row_count - window) // stride + 1
-    if window_count < 3:
-        raise ValueError("need at least three non-overlapping windows to populate train/valid/test")
+    if window_count < 4:
+        raise ValueError("need at least four non-overlapping windows so train/valid/test are all populated")
 
     train_end = max(1, int(window_count * 0.70))
     valid_end = max(train_end + 1, int(window_count * 0.85))
