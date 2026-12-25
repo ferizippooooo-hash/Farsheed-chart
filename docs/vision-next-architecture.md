@@ -1,105 +1,84 @@
-# CHARTROO Vision Next — Architecture Decision and Proof Gate
+# CHARTROO Vision Next — Locked Model Selection and Proof Gate
 
-Status: **experimental branch only**. This document does not replace or modify the production vision engines.
+Status: **experimental branch only**. This decision does not replace or modify the production vision engines.
 
-## Decision
+## Locked primary model
 
-The current pixel-run detector is a deterministic heuristic, not a learned visual model. Its real-chart baseline is inadequate for production use. Do not continue tuning its thresholds as the primary path.
+**RF-DETR-Seg-2XLarge (instance segmentation), fine-tuned specifically for CHARTROO financial-chart screenshots.**
 
-Build a new, separately testable vision path based on a task-specific trained detector. Keep the existing engines and the recorded baseline intact until the replacement proves better on held-out real screenshots.
-
-## Candidate model family
-
-Evaluate **RF-DETR Nano** first, with RF-DETR Small as an accuracy/latency comparison if device budgets permit.
-
-Reasons:
-- Modern transformer-based object detection architecture with a fine-tuning workflow.
-- Nano/Small detection weights and the training/inference package are Apache-2.0; preserve license and NOTICE files when redistributing.
-- Google AI Edge currently documents RF-DETR Nano as an on-device object-detector option and reports a device-specific NPU benchmark. This is a feasibility lead, not a promise of performance on every Android phone.
-- COCO-pretrained weights do **not** know what a candlestick is. They are only an initialization/runtime feasibility check. A CHARTROO-specific model must be trained on annotated financial-chart screenshots.
+Do not use RF-DETR Nano as the primary quality target. Nano is an edge-speed variant; this project prioritizes dependable candle recognition over minimizing model size. The 2XLarge segmentation checkpoint is selected because it is the highest-resolution RF-DETR segmentation variant in the documented family (768 px input, 192×192 mask grid, 38.6M parameters; Apache 2.0). Its published COCO mask AP is 49.7. These are general benchmark figures, not promised candlestick accuracy.
 
 Official references:
-- https://github.com/roboflow/rf-detr
-- https://developers.google.com/edge/mediapipe/solutions/vision/object_detector
-- https://developers.google.com/edge/mediapipe/solutions/setup_android
+- Model family, sizes, benchmarks and licenses: https://rfdetr.roboflow.com/latest/learn/run/segmentation/
+- Export to Android/edge formats: https://rfdetr.roboflow.com/latest/exports/basics/
+- Segmentation masks and architecture: https://rfdetr.roboflow.com/latest/learn/how-it-works/
+- Android ONNX Runtime NNAPI requirements: https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider.html
 
-## Proposed inference architecture
+## Why segmentation, not just bounding boxes
 
-1. **Chart / non-chart gate**
-   - Classify the complete input as a continuous financial chart, non-chart, educational/disconnected candle examples, or uncertain.
-   - Never accept a photo merely because a few colored rectangles resemble candles.
-   - A high-confidence non-chart or educational-example result must stop candle analysis.
+A box around a candle is insufficient for exact OHLC-like geometry. The model must return an instance mask for each candle. A separate deterministic geometry stage then estimates:
+- candle horizontal extent and center;
+- body top and bottom;
+- upper and lower wick endpoints;
+- direction only when pixel evidence supports it.
 
-2. **Candle instance detector**
-   - Fine-tune a detector to return one bounding box per actual candle.
-   - Train with multiple chart platforms, themes, resolutions, zoom levels, overlays, annotations, and asset classes.
-   - Use overlapping high-resolution tiles (with coordinate stitching and duplicate suppression) so narrow candles are not destroyed by resizing a full screenshot to a small model input.
-   - Preserve uncertain detections as uncertain; do not silently convert them into valid candles.
+If body/wick separation is not supported by the mask and source pixels, geometry remains unresolved. Never invent open/close coordinates from a box center.
 
-3. **Geometry refinement**
-   - Within each detected candle ROI, estimate body, upper wick, lower wick, and direction from pixel evidence.
-   - A detector box alone is not proof that open/close geometry is known.
-   - Return explicit unresolved geometry if body/wick separation is not supported by pixels.
+## Complete vision system (not one magic model)
 
-4. **Chart-level validation**
-   - Validate continuity, spacing, repeated candle geometry, and plausible plot layout.
-   - Reject educational grids of isolated candle examples and unrelated photos.
-   - Do not require symbol or timeframe text, and do not impose a timeframe whitelist.
+The selected segmentation model is the primary visual recognizer. A reliable complete system also needs explicit validation stages:
 
-5. **Downstream analysis**
-   - Market structure and zones may run only when the complete effective candle sequence passes the reliability gate.
-   - Never feed partial or low-confidence candle sequences into structure analysis.
+1. **Image-type gate:** classify continuous chart, educational/disconnected candle examples, non-chart, or uncertain. Reject non-chart and disconnected examples before market analysis.
+2. **RF-DETR-Seg-2XLarge:** detect and instance-segment individual candles, fine-tuned on real financial screenshots.
+3. **High-resolution tiled inference:** use overlapping tiles, map masks back to original coordinates, and merge duplicate detections. Do not downscale the entire screenshot so far that narrow candles disappear.
+4. **Pixel geometry refinement:** recover body and wick endpoints from the original pixels inside each instance mask.
+5. **Chart-sequence validation:** validate spacing, continuity, repeated candle geometry, and effective plot coverage. Never accept a few colored rectangles as proof of a chart.
+6. **Analysis gate:** market structure and zones run only when the full effective candle sequence passes the reliability checks.
 
-## Runtime constraints and compatibility checks
+A vision-language model may later assist with semantic explanation or OCR context, but it must not be the authority for candle counting or pixel-accurate OHLC geometry. Those are measured from segmentation masks and source pixels.
 
-- Core inference must remain on-device and must not require a paid API, Roboflow cloud inference, or Google Play Services.
-- Current app minSdk is 23. The current MediaPipe Android setup guide specifies minSdk 28; therefore do not blindly add MediaPipe Tasks and silently break Android 6–8 support. First verify whether the selected exported model can run through a compatible bundled LiteRT/ONNX runtime at the existing minSdk. If not, document the compatibility trade-off before changing minSdk.
-- Benchmark CPU first, then supported GPU/NPU delegates with a safe CPU fallback.
-- Model size is not a primary blocker; measured accuracy, device compatibility, latency, memory, and reliability are.
-- No production dependency or app-size increase until the model artifact and runtime path are verified.
+## Deployment strategy
 
-## Dataset plan
+- Train and validate the model independently of the Android app first.
+- Export the fine-tuned model to LiteRT/TFLite and ONNX; verify operator coverage and numerical parity before selecting the Android runtime.
+- Benchmark CPU and available accelerators on representative Android devices. Keep a correct CPU fallback.
+- Current app minSdk is 23. ONNX Runtime's NNAPI provider requires Android 8.1+; accelerator use must therefore be optional, with CPU fallback for older supported devices.
+- RF-DETR documentation lists TFLite/LiteRT as deployment targets for Android/edge. Do not assume every exported operator is supported on every Android device; run export and device tests.
+- Core inference remains on-device. No paid API, Roboflow cloud inference, or Google Play Services dependency.
+- Model size is not the primary constraint. Accuracy, mask quality, compatibility, latency, memory, and reliability determine acceptance.
 
-Use public datasets only as bootstrap material, after verifying their actual labels, provenance, and license:
-- FinTwit Charts / chart-recognizer source data: chart vs non-chart examples (MIT dataset card; verify original-source conditions).
-- Roboflow Universe chart detection dataset: includes a `candlestick` class and is listed as CC BY 4.0; inspect annotation quality and exact export terms before use.
-- Existing CHARTROO real screenshots remain a held-out evaluation set, not training data, unless explicitly reclassified later.
+## Dataset and annotation policy
 
-Public datasets found during the initial survey:
+Public datasets are candidate bootstrap sources only; inspect actual labels, provenance, and license before training:
 - https://huggingface.co/datasets/StephanAkkerman/stock-charts
 - https://universe.roboflow.com/space307/chart-ct0xd
 
-Do not use synthetic candle renders as the primary quality claim. Synthetic fixtures remain useful only for controlled edge-case tests.
+The CHARTROO real screenshots remain held-out evaluation data unless explicitly reassigned. Synthetic candle renders are supplemental stress tests only, never the main quality claim.
 
-## Required proof gate before integration
+The training/evaluation corpus must cover multiple platforms, assets, themes, resolutions, zoom levels, overlays, drawing tools, price scales, hollow/filled candles, bullish/bearish palettes, doji, tiny/medium/large bodies, and long upper/lower/both wicks. Include educational pattern grids and unrelated photographs as hard negatives.
 
-The new path must be evaluated on a held-out set of genuine screenshots from multiple platforms and chart styles. Include:
-- small, medium, and large candle bodies;
-- doji and near-doji bodies;
-- long upper/lower/both wicks;
-- hollow/filled candles and multiple bullish/bearish color palettes;
-- light/dark themes;
-- screenshots with indicators, drawing tools, labels, and price scales;
-- educational candle-pattern grids and unrelated photographs as negative examples.
+Each image needs independently verified labels:
+- image class and reject reason;
+- one instance mask per real candle;
+- body top/bottom and wick endpoints where visible;
+- visibility/occlusion and ambiguity flags.
 
-Every evaluation image must have independently verified annotations for:
-- chart type / reject reason;
-- candle count;
-- per-candle bounding boxes;
-- body top/bottom and wick endpoints where visible.
+## Mandatory proof gate before app integration
 
-Report precision, recall, F1, count error, localization IoU, geometry error, false-accept rate on negative images, latency, and memory. Keep a fixed untouched test split. No invented confidence percentages.
+On an untouched held-out set of genuine screenshots, report:
+- candle instance precision, recall and F1;
+- count error per image;
+- mask IoU and localization error;
+- body/wick endpoint error in original-image pixels;
+- false-accept rate on non-chart and educational images;
+- latency, peak memory, model size and Android device compatibility.
 
-**Do not integrate into the main app until**:
-- negative-image false acceptance is acceptably low;
-- candle recall and precision meet a pre-agreed threshold on held-out real screenshots;
-- body/wick geometry is demonstrably reliable;
-- the exported model runs fully on-device on the supported Android range;
-- CI can reproduce the evaluation.
+No confidence percentages without calibration. No tuning on the held-out set. No integration until negative-image false acceptance is low, candle precision/recall and geometry meet pre-agreed thresholds, and Android CI reproduces the results.
 
-## Non-goals for this experiment
+## Non-goals
 
-- Do not modify `CandleVisionEngine` or `ChartVisionEngine` on this branch as part of model exploration.
+- Do not modify `CandleVisionEngine` or `ChartVisionEngine` during model selection/training.
 - Do not change `main`, merge the existing draft PR, or replace the production path.
 - Do not add a cloud inference dependency.
-- Do not claim that a COCO benchmark translates into candlestick accuracy.
+- Do not claim COCO benchmark scores as evidence of candlestick recognition.
+- Do not downgrade the chosen primary model to Nano merely to make the APK smaller before measuring the quality/runtime trade-off.
