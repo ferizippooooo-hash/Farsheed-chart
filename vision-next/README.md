@@ -288,3 +288,30 @@ remain synthetic and do not replace real photographs, platform screenshots,
 or manually annotated real-chart negatives. These negatives remain synthetic;
 they do not replace real photographs, real platform screenshots, or manually
 annotated real-chart negatives.
+
+
+## GPU fine-tuning workflow
+
+A separate manual workflow, `.github/workflows/vision-next-train.yml`, downloads
+the audited merged dataset artifact from a successful validation run and
+fine-tunes Eye 2. It is intentionally **workflow_dispatch-only** and requires an
+owner-managed self-hosted Linux x64 runner carrying the `gpu` label, with a
+working NVIDIA driver and CUDA-enabled PyTorch. The workflow never substitutes
+a CPU runner for training.
+
+From the GitHub Actions tab, select **CHARTROO Vision Next - GPU Fine-tuning**
+and provide the source validation run ID (default: `51813404827`), 30 maximum
+epochs, batch size 1 and gradient accumulation 16. The job validates the
+downloaded artifact again, records GPU/runtime and dataset provenance in
+`training-metadata.json`, and uploads checkpoints plus logs as an artifact.
+The default 30-epoch ceiling is an initial fine-tuning budget for a dataset
+larger than 10,000 images; early stopping is enabled. It is not a claim that
+training has already run or that the resulting checkpoint is accurate.
+
+The workflow remains queued until a matching GPU runner is online. No cloud
+GPU is provisioned automatically and no paid compute is started by a push.
+The initial dataset is synthetic rendered imagery derived from real OHLC
+values. A completed training job therefore establishes only a trained
+synthetic-domain candidate. It does **not** approve real-chart accuracy,
+non-chart rejection, or Android deployment. Those require a separately
+annotated real-screenshot benchmark and the deployment gate above.
