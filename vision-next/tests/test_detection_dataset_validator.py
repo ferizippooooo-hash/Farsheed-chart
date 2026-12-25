@@ -14,10 +14,12 @@ CLASSES = [
 ]
 
 
-def make_split(root: Path, split: str, image_name: str, image_id: int) -> None:
+def make_split(root: Path, split: str, image_name: str, image_id: int,
+               pixel: tuple[int, int, int] | None = None) -> None:
     directory = root / split
     directory.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", (100, 80), (20, 20, 20)).save(directory / image_name)
+    color = pixel if pixel is not None else (image_id * 20, 30, 40)
+    Image.new("RGB", (100, 80), color).save(directory / image_name)
     categories = [{"id": i + 1, "name": name} for i, name in enumerate(CLASSES)]
     annotations = [{
         "id": 1, "image_id": image_id, "category_id": 2,
@@ -58,9 +60,10 @@ class DetectionDatasetValidatorTests(unittest.TestCase):
     def test_rejects_identical_image_content_across_splits(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            make_split(root, "train", "same1.png", 1)
-            make_split(root, "valid", "same2.png", 2)
-            make_split(root, "test", "test.png", 3)
+            shared = (15, 25, 35)
+            make_split(root, "train", "same1.png", 1, shared)
+            make_split(root, "valid", "same2.png", 2, shared)
+            make_split(root, "test", "test.png", 3, (70, 80, 90))
             with self.assertRaises(DetectionDatasetError):
                 validate_dataset(root)
 
