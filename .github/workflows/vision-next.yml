@@ -34,6 +34,8 @@ jobs:
       - name: Validate Python syntax
         run: python -m py_compile vision-next/validate_dataset.py vision-next/train.py vision-next/smoke_inference.py
       - name: Run validator unit tests
+        env:
+          PYTHONPATH: vision-next
         run: python -m unittest discover -s vision-next/tests -v
       - name: Run 2XLarge pretrained inference on four real screenshots
         run: |
