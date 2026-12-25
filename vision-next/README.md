@@ -258,3 +258,13 @@ non-overlapping windows to populate all three splits. Every resulting chart imag
 still renderer-generated; the source candles are market OHLC data, not
 platform screenshots. The workflow also validates and archives the synthetic
 hard-negative splits and runs the independent raster tests.
+
+## Chronological multi-month training-data build
+
+The CI pipeline now downloads Binance Spot OHLC archives for **June through November 2026** across BTCUSDT, ETHUSDT, BNBUSDT and SOLUSDT at 1m, 3m, 5m, 15m, 1h and 4h. Monthly CSVs are combined oldest-to-newest before rendering. The train/valid/test split is therefore chronological across the complete six-month series for each symbol/timeframe, rather than being independently repeated inside every month (which would allow later-month training examples to coexist with earlier-month test examples).
+
+The `combine_ohlc_csv.py` utility records each monthly source hash, row count and combined row range. The source CSV contains OHLC only; input ordering is explicit and the utility does not invent timestamps.
+
+The `merge_coco_datasets.py` utility combines all positive per-candle datasets with empty-annotation negative images into one COCO dataset accepted by the Eye 2 validator. Only dashboard/UI and abstract-graphic negatives are included in the segmentation dataset. Disconnected candle-pattern cards are deliberately reserved for a future chart-type gate: labeling their illustrated candles as background for the candle segmenter could teach the wrong visual rule.
+
+The merged dataset is still entirely synthetic imagery, despite using real Binance market OHLC values. It is suitable for controlled pretraining and geometry checks, not as evidence of real-screenshot robustness. The four held-out CHARTROO screenshots remain untouched evaluation candidates. No training run or Android integration is authorized by a green CI result.
