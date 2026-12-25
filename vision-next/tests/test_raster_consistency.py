@@ -63,16 +63,17 @@ class RasterConsistencyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             image, annotations = render_window(rows, Path(tmp) / "raster-audit.png",
                                                image_id=1, width=768, height=512, seed=19)
-            with Image.open(Path(tmp) / "raster-audit.png") as rendered:
-                self.assertEqual(rendered.size, (768, 512))
+            with Image.open(Path(tmp) / "raster-audit.png") as rendered_image:
+                self.assertEqual(rendered_image.size, (768, 512))
+                rendered = rendered_image.copy()
 
             occupied: set[tuple[int, int]] = set()
+            pixels = rendered.load()
             for annotation in annotations:
                 actual = rasterize_axis_aligned_coco(annotation["segmentation"], 768, 512)
                 expected = expected_pixels_from_geometry(annotation)
                 self.assertEqual(actual, expected, f"mask mismatch for annotation {annotation['id']}")
                 self.assertEqual(annotation["area"], float(len(expected)))
-                pixels = rendered.load()
                 expected_color = tuple(annotation["rendered_color_rgb"])
                 self.assertTrue(all(pixels[x, y] == expected_color for x, y in actual))
                 self.assertGreater(len(actual), 0)
