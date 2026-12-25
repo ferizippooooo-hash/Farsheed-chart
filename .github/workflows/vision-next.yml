@@ -19,7 +19,7 @@ concurrency:
 jobs:
   python-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout isolated vision branch
         uses: actions/checkout@v5
@@ -41,13 +41,14 @@ jobs:
           python -m py_compile \
             vision-next/validate_dataset.py \
             vision-next/render_ohlc_dataset.py \
+            vision-next/render_negative_dataset.py \
             vision-next/download_binance_ohlc.py \
             vision-next/train.py \
             vision-next/smoke_inference.py \
             vision-next/download_space307_dataset.py \
             vision-next/validate_detection_dataset.py \
             vision-next/train_space307_eye.py
-      - name: Run all validator unit tests
+      - name: Run all validator and geometry unit tests
         env:
           PYTHONPATH: vision-next
         run: python -m unittest discover -s vision-next/tests -v
@@ -75,30 +76,39 @@ jobs:
             --window 40
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/ohlc-pilot/dataset
+      - name: Build synthetic hard-negative dataset
+        run: |
+          python vision-next/render_negative_dataset.py \
+            --output artifacts/hard-negatives \
+            --per-kind-per-split 20
+          python vision-next/validate_dataset.py \
+            --dataset-dir artifacts/hard-negatives
       - name: Build diversified real-market OHLC rendered datasets
         run: |
           mkdir -p artifacts/market-datasets
           for symbol in BTCUSDT ETHUSDT BNBUSDT SOLUSDT; do
-            for interval in 1m 15m; do
-              stem="${symbol}-${interval}-2026-11"
-              folder="artifacts/market-datasets/${stem}"
-              mkdir -p "$folder"
-              python vision-next/download_binance_ohlc.py \
-                --symbol "$symbol" --interval "$interval" --year 2026 --month 11 \
-                --output "$folder/source.csv"
-              python vision-next/render_ohlc_dataset.py \
-                --csv "$folder/source.csv" --output "$folder/dataset" --window 80
-              python vision-next/validate_dataset.py --dataset-dir "$folder/dataset"
+            for month in 10 11; do
+              for interval in 1m 3m 5m 15m 1h 4h; do
+                stem="${symbol}-${interval}-2026-${month}"
+                folder="artifacts/market-datasets/${stem}"
+                mkdir -p "$folder"
+                python vision-next/download_binance_ohlc.py \
+                  --symbol "$symbol" --interval "$interval" --year 2026 --month "$month" \
+                  --output "$folder/source.csv"
+                python vision-next/render_ohlc_dataset.py \
+                  --csv "$folder/source.csv" --output "$folder/dataset" --window 80
+                python vision-next/validate_dataset.py --dataset-dir "$folder/dataset"
+              done
             done
           done
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
-      - name: Run 2XLarge pretrained inference on four real screenshots
+      - name: Run 2XLarge pretrained inference on four held-out real screenshots
         run: |
           python vision-next/smoke_inference.py \
             --images app/src/test/resources/real_charts/sample_01 \
             --output-dir artifacts/zero-shot-smoke
-      - name: Upload smoke results
+      - name: Upload smoke and dataset audit artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -106,5 +116,6 @@ jobs:
           path: |
             artifacts/zero-shot-smoke/
             artifacts/ohlc-pilot/
+            artifacts/hard-negatives/
             artifacts/market-datasets/
           if-no-files-found: warn
