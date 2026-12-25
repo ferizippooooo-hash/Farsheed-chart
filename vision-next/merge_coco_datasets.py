@@ -57,6 +57,10 @@ def merge(positive_dirs:list[Path], negative_dir:Path, output:Path,
             for ann in data.get("annotations",[]):
                 if ann["image_id"] not in id_map: continue
                 new_ann=dict(ann); new_ann.update({"id":ann_id,"image_id":id_map[ann["image_id"]],"category_id":1}); anns.append(new_ann); ann_id+=1
+        coco={"info":{"description":"CHARTROO merged candle segmentation dataset","synthetic":True},
+              "licenses":[],"images":images,"annotations":anns,
+              "categories":[{"id":1,"name":"candlestick","supercategory":"financial_chart"}]}
+        (out/"_annotations.coco.json").write_text(json.dumps(coco,indent=2),encoding="utf-8")
         neg_count=len(selected_negatives)
         manifest["splits"][split]={"images":len(images),"positive_images":positive_count,
             "candle_instances":len(anns),"negative_images":neg_count,
