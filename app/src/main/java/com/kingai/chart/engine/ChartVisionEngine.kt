@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 
 /**
  * Lightweight, deterministic first-pass chart detector.
- * It intentionally supports common red/green candlestick screenshots only.
+ * Candle geometry is extracted independently of hue; color is used only to estimate direction.
  * No ML classifier is embedded or implied by this implementation.
  */
 object ChartVisionEngine {
@@ -21,7 +21,10 @@ object ChartVisionEngine {
         val direction: CandleDirection,
         val bodyHeight: Int,
         val fullRange: Int,
-        val width: Int
+        val width: Int,
+        val confidence: Double,
+        val isDoji: Boolean,
+        val isWeakBody: Boolean
     )
 
     fun analyze(image: PixelImage): ChartAnalysisResult {
@@ -29,7 +32,14 @@ object ChartVisionEngine {
         val guard = evaluateGuard(image, extracted)
         if (!guard.accepted) return ChartAnalysisResult(guard)
 
-        val candles = extracted.map {
+        // Neutral candles are retained for analysis only when their body is
+        // geometrically confirmed as a doji. A merely small neutral body has no
+        // reliable direction and must not be promoted into the directional price path.
+        val analysisCandidates = extracted.filter {
+            it.direction != CandleDirection.NEUTRAL || it.isDoji
+        }
+        if (analysisCandidates.size < 8) return ChartAnalysisResult(guard)
+        val candles = analysisCandidates.map {
             ExtractedCandle(
                 x = it.x,
                 open = it.open,
@@ -45,128 +55,30 @@ object ChartVisionEngine {
     }
 
     private fun extractCandles(image: PixelImage): List<CandidateCandle> {
-        val xStart = (image.width * 0.025).toInt().coerceAtLeast(1)
-        val xEnd = (image.width * 0.89).toInt().coerceAtMost(image.width - 1)
-        val yStart = (image.height * 0.13).toInt().coerceAtLeast(1)
-        val yEnd = (image.height * 0.79).toInt().coerceAtMost(image.height - 1)
-        val plotHeight = yEnd - yStart
-        if (xEnd <= xStart || plotHeight < 30) return emptyList()
-
-        val redByColumn = IntArray(image.width)
-        val greenByColumn = IntArray(image.width)
-        for (x in xStart until xEnd) {
-            var redCount = 0
-            var greenCount = 0
-            for (y in yStart until yEnd) {
-                val color = image.pixel(x, y)
-                when (candleColor(color)) {
-                    CandleDirection.BULLISH -> greenCount++
-                    CandleDirection.BEARISH -> redCount++
-                    CandleDirection.NEUTRAL -> Unit
-                }
-            }
-            redByColumn[x] = redCount
-            greenByColumn[x] = greenCount
-        }
-
-        val minColumnPixels = max(3, plotHeight / 260)
-        val active = BooleanArray(image.width)
-        val activity = IntArray(image.width)
-        for (x in xStart until xEnd) {
-            activity[x] = redByColumn[x] + greenByColumn[x]
-            active[x] = activity[x] >= minColumnPixels
-        }
-
-        val runs = mutableListOf<IntRange>()
-        var x = xStart
-        while (x < xEnd) {
-            if (!active[x]) {
-                x++
-                continue
-            }
-            val start = x
-            while (x + 1 < xEnd && active[x + 1]) x++
-            val end = x
-            splitWideRun(start, end, activity, runs)
-            x++
-        }
-
-        val candidates = ArrayList<CandidateCandle>(runs.size)
-        for (run in runs) {
-            val width = run.last - run.first + 1
-            if (width !in 2..12) continue
-
-            val rowHits = IntArray(plotHeight)
-            var totalRed = 0
-            var totalGreen = 0
-            var minY = yEnd
-            var maxY = yStart
-
-            for (cx in run) {
-                for (cy in yStart until yEnd) {
-                    when (candleColor(image.pixel(cx, cy))) {
-                        CandleDirection.BULLISH -> {
-                            totalGreen++
-                            rowHits[cy - yStart]++
-                            minY = min(minY, cy)
-                            maxY = max(maxY, cy)
-                        }
-                        CandleDirection.BEARISH -> {
-                            totalRed++
-                            rowHits[cy - yStart]++
-                            minY = min(minY, cy)
-                            maxY = max(maxY, cy)
-                        }
-                        CandleDirection.NEUTRAL -> Unit
-                    }
-                }
-            }
-
-            val fullRange = maxY - minY + 1
-            if (totalRed + totalGreen < minColumnPixels * width || fullRange !in 5..(plotHeight * 0.42).toInt()) continue
-
-            val bodyThreshold = max(2, ceil(width * 0.50).toInt())
-            var bodyTop = -1
-            var bodyBottom = -1
-            for (row in rowHits.indices) {
-                if (rowHits[row] >= bodyThreshold) {
-                    if (bodyTop < 0) bodyTop = row + yStart
-                    bodyBottom = row + yStart
-                }
-            }
-            if (bodyTop < 0 || bodyBottom < bodyTop) continue
-
-            val direction = when {
-                totalGreen > totalRed * 1.15 -> CandleDirection.BULLISH
-                totalRed > totalGreen * 1.15 -> CandleDirection.BEARISH
-                else -> CandleDirection.NEUTRAL
-            }
-            if (direction == CandleDirection.NEUTRAL) continue
-
-            val open: Double
-            val close: Double
-            if (direction == CandleDirection.BULLISH) {
-                close = -bodyTop.toDouble()
-                open = -bodyBottom.toDouble()
-            } else {
-                open = -bodyTop.toDouble()
-                close = -bodyBottom.toDouble()
-            }
-
-            // Screen y grows downward, so negating y gives a monotonically increasing price-like axis.
-            candidates += CandidateCandle(
-                x = (run.first + run.last) / 2,
-                open = open,
-                high = -minY.toDouble(),
-                low = -maxY.toDouble(),
-                close = close,
-                direction = direction,
-                bodyHeight = bodyBottom - bodyTop + 1,
-                fullRange = fullRange,
-                width = width
+        val detection = CandleVisionEngine.analyze(image)
+        return detection.candles.map { candle ->
+            val bodyCenterY = if (candle.bodyTopY != null && candle.bodyBottomY != null) {
+                (candle.bodyTopY.toDouble() + candle.bodyBottomY.toDouble()) / 2.0
+            } else (candle.highY + candle.lowY) / 2.0
+            val openY = candle.openY?.toDouble() ?: bodyCenterY
+            val closeY = candle.closeY?.toDouble() ?: bodyCenterY
+            CandidateCandle(
+                x = candle.centerX,
+                open = -openY,
+                high = -candle.highY.toDouble(),
+                low = -candle.lowY.toDouble(),
+                close = -closeY,
+                // A geometrically confirmed doji has no bullish/bearish body direction,
+                // even if its wick pixels carry a colored hue.
+                direction = if (candle.isDoji) CandleDirection.NEUTRAL else candle.direction,
+                bodyHeight = candle.bodyHeightPx,
+                fullRange = candle.lowY - candle.highY + 1,
+                width = candle.right - candle.left + 1,
+                confidence = candle.confidence,
+                isDoji = candle.isDoji,
+                isWeakBody = candle.isWeakBody
             )
-        }
-        return candidates.sortedBy { it.x }
+        }.sortedBy { it.x }
     }
 
     private fun splitWideRun(start: Int, end: Int, activity: IntArray, output: MutableList<IntRange>) {
@@ -210,7 +122,45 @@ object ChartVisionEngine {
         }
     }
 
+    private fun imageReadabilityScore(image: PixelImage): Int {
+        val shortSide = min(image.width, image.height)
+        val resolutionScore = ((shortSide - 180.0) / 300.0 * 100.0).coerceIn(0.0, 100.0)
+        val stepX = max(1, image.width / 96)
+        val stepY = max(1, image.height / 64)
+        val luminance = ArrayList<Int>()
+        var edgeTotal = 0.0
+        var edgeCount = 0
+
+        for (y in 0 until image.height step stepY) {
+            var previous: Int? = null
+            for (x in 0 until image.width step stepX) {
+                val color = image.pixel(x, y)
+                val red = (color ushr 16) and 0xFF
+                val green = (color ushr 8) and 0xFF
+                val blue = color and 0xFF
+                val value = (red * 299 + green * 587 + blue * 114) / 1000
+                luminance += value
+                previous?.let {
+                    edgeTotal += abs(value - it)
+                    edgeCount++
+                }
+                previous = value
+            }
+        }
+
+        if (luminance.isEmpty()) return resolutionScore.toInt()
+        val sorted = luminance.sorted()
+        val low = sorted[(sorted.size * 0.02).toInt().coerceIn(sorted.indices)]
+        val high = sorted[(sorted.size * 0.98).toInt().coerceIn(sorted.indices)]
+        val contrastScore = ((high - low) / 180.0 * 100.0).coerceIn(0.0, 100.0)
+        val averageEdge = if (edgeCount == 0) 0.0 else edgeTotal / edgeCount
+        val edgeScore = (averageEdge / 20.0 * 100.0).coerceIn(0.0, 100.0)
+        return (resolutionScore * 0.35 + contrastScore * 0.45 + edgeScore * 0.20)
+            .toInt().coerceIn(0, 100)
+    }
+
     private fun evaluateGuard(image: PixelImage, candles: List<CandidateCandle>): ChartGuardResult {
+        val imageScore = imageReadabilityScore(image)
         val bullish = candles.count { it.direction == CandleDirection.BULLISH }
         val bearish = candles.count { it.direction == CandleDirection.BEARISH }
         val neutral = candles.size - bullish - bearish
@@ -218,26 +168,48 @@ object ChartVisionEngine {
 
         if (image.width < 320 || image.height < 200) {
             return ChartGuardResult(
-                ChartGuardStatus.REJECTED_LOW_QUALITY, 0,
+                ChartGuardStatus.REJECTED_LOW_QUALITY, imageScore,
                 "وضوح تصویر برای استخراج کندل‌ها کافی نیست. تصویر کامل‌تر و باکیفیت‌تری انتخاب کن.",
-                candles.size, bullish, bearish, neutral
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = 0
             )
         }
         if (candles.size < 8) {
-            val status = if (candles.isEmpty()) ChartGuardStatus.REJECTED_NOT_CHART else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+            val status = if (candles.isEmpty()) ChartGuardStatus.REJECTED_NOT_CHART
+                else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
             val reason = if (candles.isEmpty()) {
-                "الگوی کافی از کندل‌های سبز/قرمز پیدا نشد؛ این تصویر به‌عنوان نمودار کندلی قابل تأیید نیست."
+                "الگوی هندسی کافی از کندل‌ها پیدا نشد؛ این تصویر به‌عنوان نمودار کندلی قابل تأیید نیست."
             } else {
                 "چند شکل شبیه کندل دیده شد، اما تعداد یا وضوح آن‌ها برای تحلیل کافی نیست."
             }
-            return ChartGuardResult(status, 0, reason, candles.size, bullish, bearish, neutral)
+            // A high confidence on a tiny set of candidates is not evidence that the
+            // chart was comprehensively detected. Keep this partial/insufficient result
+            // visibly capped instead of reporting a misleading near-perfect score.
+            val partialDetectionScore = if (candles.isEmpty()) 0
+                else (candles.map { it.confidence }.average() * 40).toInt().coerceIn(0, 40)
+            return ChartGuardResult(
+                status, imageScore, reason, candles.size, bullish, bearish, neutral,
+                candleDetectionScore = partialDetectionScore
+            )
+        }
+
+        val meanDetectionConfidence = candles.map { it.confidence }.average()
+        val lowConfidenceFraction = candles.count { it.confidence < 0.50 }.toDouble() / candles.size
+        if (meanDetectionConfidence < 0.48 || lowConfidenceFraction > 0.55) {
+            return ChartGuardResult(
+                ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
+                imageScore,
+                "تعداد قابل‌توجهی شکل کندلی دیده شد، اما جداسازی بدنه و سایه برای تحلیل قابل اتکا نیست. تصویر واضح‌تر یا بزرگ‌تری ارسال کن.",
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = (meanDetectionConfidence * 100).toInt().coerceIn(0, 100)
+            )
         }
 
         val centers = candles.map { it.x }
         val gaps = centers.zipWithNext { a, b -> (b - a).toDouble() }.filter { it > 0.0 }
         val meanGap = gaps.average().takeIf { gaps.isNotEmpty() } ?: 0.0
         val gapVariance = if (gaps.isEmpty() || meanGap <= 0.0) Double.POSITIVE_INFINITY
-        else gaps.map { (it - meanGap) * (it - meanGap) }.average()
+            else gaps.map { (it - meanGap) * (it - meanGap) }.average()
         val gapCv = if (meanGap > 0.0) sqrt(gapVariance) / meanGap else Double.POSITIVE_INFINITY
 
         val widths = candles.map { it.width.toDouble() }
@@ -247,15 +219,22 @@ object ChartVisionEngine {
         val bodyRatios = candles.map { it.bodyHeight.toDouble() / it.fullRange.coerceAtLeast(1) }
         val medianBodyRatio = bodyRatios.sorted().let { it[it.size / 2] }
         val wickFraction = candles.count { it.fullRange - it.bodyHeight >= 2 }.toDouble() / candles.size
+        val bottomCoordinates = candles.map { it.low }
+        val bottomSpread = (bottomCoordinates.maxOrNull() ?: 0.0) - (bottomCoordinates.minOrNull() ?: 0.0)
+        val medianRange = candles.map { it.fullRange.toDouble() }.sorted().let { it[it.size / 2] }
+        val commonBaseline = bottomSpread <= max(2.0, medianRange * 0.08)
 
-        // A regular row of histogram bars can look candle-like by color and spacing.
-        // Requiring at least some consistent wick evidence reduces this false-accept path.
-        if (wickFraction < 0.18 || medianBodyRatio > 0.96) {
+        // Wicks are optional: legitimate candles may have no visible shadow.
+        // Reject only the strongly histogram-like case where every body fills its range
+        // and almost all bars share one common baseline. Otherwise preserve the geometry
+        // and let confidence reflect the ambiguity instead of requiring a wick.
+        if (wickFraction < 0.18 && medianBodyRatio > 0.96 && commonBaseline) {
             return ChartGuardResult(
                 ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE,
-                35,
-                "ستون‌های رنگی دیده شدند، اما سایه‌های کندلیِ کافی برای تأیید نمودار پیدا نشد؛ ممکن است تصویر مربوط به هیستوگرام یا ابزار دیگری باشد.",
-                candles.size, bullish, bearish, neutral
+                imageScore,
+                "شکل‌های عمودی دیده شدند، اما بدنه‌ها تا انتهای یک خط مبنای مشترک امتداد دارند؛ تشخیص کندل از ستون‌های نموداری قطعی نیست.",
+                candles.size, bullish, bearish, neutral,
+                candleDetectionScore = 35
             )
         }
 
@@ -264,6 +243,10 @@ object ChartVisionEngine {
             candles.size >= 35 -> 0.42
             candles.size >= 20 -> 0.38
             candles.size >= 12 -> 0.34
+            // A compact chart can still be valid when the repeated candle geometry
+            // is clear; do not make candle count alone the reason for rejection.
+            candles.size >= 8 && meanDetectionConfidence >= 0.70 &&
+                gapCv <= 0.45 && widthCv <= 0.45 -> 0.34
             else -> 0.27
         }
         score += if (bullish >= 2 && bearish >= 2) 0.16 else 0.09
@@ -282,14 +265,20 @@ object ChartVisionEngine {
         score += if (wickFraction >= 0.55) 0.06 else 0.02
         score += if (aspect in 0.65..3.2) 0.06 else 0.0
 
-        val quality = (score * 100).toInt().coerceIn(0, 100)
-        val status = if (quality >= 56 && candles.size >= 10) ChartGuardStatus.ACCEPTED
-        else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+        val detectionScore = (score * 100).toInt().coerceIn(0, 100)
+        val status = if (detectionScore >= 56 && candles.size >= 8)
+            ChartGuardStatus.ACCEPTED else ChartGuardStatus.UNSUPPORTED_CANDLE_STYLE
+        val neutralNote = if (neutral > 0) {
+            " $neutral کندل با جهت نامشخص هم در شمارش لحاظ شده‌اند؛ جهت آن‌ها قطعی نیست."
+        } else ""
         val reason = if (status == ChartGuardStatus.ACCEPTED) {
-            "الگوی کندل‌های رنگی با نظم کافی شناسایی شد. تحلیل فقط بر اساس بخش قابل مشاهده نمودار انجام می‌شود."
+            "نمودار کندلی با وضوح کافی شناسایی شد.$neutralNote تحلیل فقط بر اساس بخش قابل مشاهده تصویر انجام می‌شود."
         } else {
-            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت استخراج کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
+            "تصویر نشانه‌هایی از نمودار دارد، اما کیفیت تشخیص کندل‌ها برای ارائه تحلیل قابل اتکا کافی نیست."
         }
-        return ChartGuardResult(status, quality, reason, candles.size, bullish, bearish, neutral)
+        return ChartGuardResult(
+            status, imageScore, reason, candles.size, bullish, bearish, neutral,
+            candleDetectionScore = detectionScore
+        )
     }
 }

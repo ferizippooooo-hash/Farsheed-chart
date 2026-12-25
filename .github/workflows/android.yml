@@ -1,9 +1,12 @@
-
-name: Build KING AI APK
+name: Build CHARTROO Android APK
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+      - "neural-x/**"
+  pull_request:
     branches:
       - main
 
@@ -11,8 +14,9 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test-and-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -22,12 +26,10 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
@@ -36,13 +38,53 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "build-tools;35.0.0" \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Run unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Upload APK
+      - name: Run Android lint
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Grant runner access to KVM
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "KVM device /dev/kvm is not available on this runner."
+            exit 1
+          fi
+          sudo chmod a+rw /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Run real chart format baseline on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/collect-real-chart-baseline.sh
+
+      - name: Upload real chart baseline report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: KING-AI-debug-apk
+          name: real-chart-baseline
+          path: app/build/reports/real-chart-baseline.txt
+          if-no-files-found: error
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload CHARTROO APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHARTROO-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

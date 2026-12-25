@@ -12,8 +12,15 @@ android {
         applicationId = "com.kingai.chart"
         minSdk = 23
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 10
+        versionName = "0.8.3"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDirs("src/test/resources")
+        }
     }
 
     buildFeatures {
@@ -35,7 +42,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui-graphics")
+    // Bundled Latin OCR model: works immediately after install without Google Play Services.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

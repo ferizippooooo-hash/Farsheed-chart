@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.3 — 25 December 2026
+
+- Removed the obsolete 15-minute minimum-timeframe instruction; chart acceptance is based on image and candle readability, not timeframe.
+- Synchronized the displayed app version and Android package version to 0.8.3.
+- Added a Gradle 8.9 wrapper and standard Android build exclusions.
+- Hardened real-chart CI reporting: instrumentation output is exported from Android logcat and validated for all four source images before artifact upload.
+- Added Android lint to the CI validation sequence.
+
+
 ## 0.8.0 — 11 December 2026
 
 - Added the CHARTROO IMAGE GUARD first-pass gate for common red/green candlestick screenshots.
