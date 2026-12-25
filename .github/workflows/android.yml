@@ -39,10 +39,28 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "build-tools;35.0.0" \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
 
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
+
+      - name: Run real chart format baseline on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            set +e
+            gradle --no-daemon connectedDebugAndroidTest
+            test_status=$?
+            mkdir -p app/build/reports
+            adb pull /sdcard/Android/data/com.kingai.chart/files/real-chart-baseline.txt app/build/reports/real-chart-baseline.txt || true
+            exit $test_status
 
       - name: Upload real chart baseline report
         if: always()
