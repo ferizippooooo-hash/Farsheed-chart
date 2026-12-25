@@ -37,5 +37,5 @@ class MergeCocoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td); pos=root/"pos"; neg=root/"neg"; out=root/"merged"
             self.make_dataset(pos,False,(255,0,0)); self.make_dataset(neg,True,(255,0,0))
-            with self.assertRaisesRegex(ValueError,"duplicate image content"): merge([pos],neg,out)
+            with self.assertRaisesRegex(ValueError,"duplicate image content"): merge([pos],neg,out,negative_fraction=0.50)
 if __name__=="__main__": unittest.main()
