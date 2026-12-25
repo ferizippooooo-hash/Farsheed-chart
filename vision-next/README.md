@@ -279,7 +279,7 @@ bar, horizontal-bar and scatter charts). The segmentation merge includes only
 the latter three families; educational pattern cards remain excluded so their
 illustrated candles are not incorrectly taught as background.
 
-The CI build creates 500 examples per family per split. The merged segmentation
+The CI build creates 600 examples per family per split. The merged segmentation
 dataset therefore includes 1,800 synthetic negative images per split (5,400
 total), alongside positive candle charts. The balance auditor reports image and
 instance counts, per-split negative fractions, and source categories, and fails
