@@ -14,6 +14,13 @@ android {
         targetSdk = 35
         versionCode = 9
         versionName = "0.8.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDirs("src/test/resources")
+        }
     }
 
     buildFeatures {
@@ -40,4 +47,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
