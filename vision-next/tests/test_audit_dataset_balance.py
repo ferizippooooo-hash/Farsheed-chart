@@ -22,8 +22,8 @@ class DatasetBalanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for split in ("train", "valid", "test"):
-                self.make_split(root, split, positive=8, negative=2)
-            report = audit_dataset(root, 0.20)
+                self.make_split(root, split, positive=17, negative=3)
+            report = audit_dataset(root, 0.14, 0.16)
             self.assertEqual(report["splits"]["train"]["negative_images"], 2)
             self.assertEqual(report["splits"]["test"]["positive_images"], 8)
 
@@ -33,7 +33,7 @@ class DatasetBalanceTests(unittest.TestCase):
             for split in ("train", "valid", "test"):
                 self.make_split(root, split, positive=99, negative=1)
             with self.assertRaisesRegex(ValueError, "below required"):
-                audit_dataset(root, 0.10)
+                audit_dataset(root, 0.14, 0.16)
 
     def test_rejects_unknown_image_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
