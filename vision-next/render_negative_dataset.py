@@ -83,7 +83,7 @@ def build_negative_dataset(output: Path, per_kind_per_split: int = 10) -> dict:
         for kind_index, kind in enumerate(KINDS):
             for item in range(per_kind_per_split):
                 image_id = split_index * 100000 + kind_index * 1000 + item + 1
-                name = f"{kind}_{item:04d}.png"
+                name = f"{split}_{kind}_{item:04d}.png"
                 images.append(make_negative(kind, image_id + 20261225, folder / name))
         coco = {"info": {"description": "CHARTROO synthetic hard-negative images",
                          "synthetic": True, "negative_only": True},
