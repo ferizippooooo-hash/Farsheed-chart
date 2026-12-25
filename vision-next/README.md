@@ -279,7 +279,7 @@ bar, horizontal-bar and scatter charts). The segmentation merge includes only
 the latter three families; educational pattern cards remain excluded so their
 illustrated candles are not incorrectly taught as background.
 
-The CI build creates 900 examples per family per split. The merge deterministically
+The ordinary push-validation job creates a small 100-example-per-family smoke set. The optional full workflow, started manually, creates 900 examples per family per split. The merge deterministically
 samples negatives to target a 15% negative-image fraction in each of train,
 validation and test (accepted range 14–16%). This avoids the earlier imbalance
 where training had roughly 11% negatives but validation/test had about 36%.
@@ -351,6 +351,10 @@ annotated real-screenshot benchmark and the deployment gate above.
 
 ## Free GPU training route (Colab)
 
-A self-contained notebook is provided at [CHARTROO-free-GPU-training.ipynb](CHARTROO-free-GPU-training.ipynb). It embeds the audited data-preparation scripts, downloads the public Binance OHLC source archives, rebuilds and validates the balanced synthetic dataset, and runs a one-epoch RF-DETR-Seg pilot using the largest model size selected for the available GPU memory. It requires no GitHub token, Roboflow key, paid API, or local NVIDIA GPU. Open it with [Google Colab](https://colab.research.google.com/github/ferizippooooo-hash/Farsheed-chart/blob/e2cde2fa933504f6dcd89f302adf0ae2b090918f/vision-next/CHARTROO-free-GPU-training.ipynb), select a free GPU runtime, and run all cells. GPU availability and free-tier quotas are controlled by Colab and are not guaranteed. Never enable a paid plan for this project.
+A self-contained notebook is provided at [CHARTROO-free-GPU-training.ipynb](CHARTROO-free-GPU-training.ipynb). Open it with [Google Colab](https://colab.research.google.com/github/ferizippooooo-hash/Farsheed-chart/blob/vision-next/rf-detr-candle-proof/vision-next/CHARTROO-free-GPU-training.ipynb). It embeds the complete data-preparation scripts and runs Python syntax checks plus a small end-to-end pipeline smoke test during setup.
 
-The notebook's first training run is a technical pilot only. A checkpoint trained on rendered OHLC charts is not approved for real screenshots or Android integration. It must still pass a separately annotated real-screenshot benchmark.
+Preparation and dataset validation can run on a CPU runtime; only model fine-tuning requires a free CUDA GPU. The pilot combines four symbols and six timeframes over June–November 2026. To reduce Drive I/O and memory pressure, the merge selects at most **200 evenly spaced images per symbol/timeframe per split**, and targets a 9% negative-image fraction. COCO parsing, rendering, merging, validation and balance auditing use streaming/chunked operations. Completed merge splits are fingerprinted so a disconnected Colab runtime can reuse them on the next attempt.
+
+After a Runtime restart, rerun the setup cell to remount Drive and restore the embedded scripts. If the 24 Stage 2 dataset manifests already exist, go directly to the Stage 3 cell; it rebuilds its input list from Drive and does not require rerunning Stage 2. Do not delete the previous artifacts: this pilot writes the merged dataset and checkpoint to separate `pilot200` folders.
+
+The notebook's first training run is a one-epoch technical pilot on renderer-generated charts from real OHLC values. It is not proof of performance on real TradingView screenshots and is not approved for Android integration. A separately annotated real-screenshot benchmark remains mandatory. GPU availability and free-tier quotas are controlled by Colab and are not guaranteed. Never enable a paid plan for this project.
