@@ -105,7 +105,7 @@ def render_window(rows: list[dict[str, float]], out_path: Path, image_id: int,
         bx, by, bw, bh = x0, body_top, x1 - x0 + 1, body_bottom - body_top + 1
         bbox = [float(x0), float(yh), float(x1 - x0 + 1), float(yl - yh + 1)]
         annotations.append({
-            "id": idx + 1, "image_id": image_id, "category_id": 1,
+            "id": (image_id - 1) * len(rows) + idx + 1, "image_id": image_id, "category_id": 1,
             "segmentation": polygons, "bbox": bbox,
             "area": float(sum((p[2]-p[0])*(p[5]-p[1]) for p in polygons)),
             "iscrowd": 0,
