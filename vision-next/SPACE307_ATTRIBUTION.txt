@@ -1,0 +1,12 @@
+Dataset: chart-ct0xd, version 43
+Creator: space307
+Source: https://universe.roboflow.com/space307/chart-ct0xd
+Dataset version: https://universe.roboflow.com/space307/chart-ct0xd/dataset/43
+License displayed by source: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+This file records provenance for the dataset used to train CHARTROO's auxiliary
+chart-layout detector. Retain this attribution and the applicable CC BY 4.0
+license notice with redistributed copies or adaptations. Verify the source
+license and attribution requirements again before publishing a trained model.
+The Space307 annotations are object-detection bounding boxes, not per-candle
+instance masks or OHLC keypoints.
