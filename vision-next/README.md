@@ -299,9 +299,12 @@ owner-managed self-hosted Linux x64 runner carrying the `gpu` label, with a
 working NVIDIA driver and CUDA-enabled PyTorch. The workflow never substitutes
 a CPU runner for training.
 
-From the GitHub Actions tab, select **CHARTROO Vision Next - GPU Fine-tuning**
-and provide the source validation run ID (default: `51813404827`), 30 maximum
-epochs, batch size 1 and gradient accumulation 16. The job validates the
+The initial request is deliberately a **one-epoch technical pilot** from the
+successful validation artifact (run `51813404827`), with batch size 1 and
+gradient accumulation 16. It records throughput, memory use, validation
+metrics and checkpoint integrity before committing to a long multi-epoch run.
+Further training should resume from a verified checkpoint after reviewing the
+pilot rather than blindly launching dozens of epochs. The job validates the
 downloaded artifact again, records GPU/runtime and dataset provenance in
 `training-metadata.json`, and uploads checkpoints plus logs as an artifact.
 The default 30-epoch ceiling is an initial fine-tuning budget for a dataset
