@@ -1,0 +1,105 @@
+name: CHARTROO Vision Next - GPU Fine-tuning
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful validation run that published the balanced dataset artifact"
+        required: true
+        default: "51813404827"
+        type: string
+      epochs:
+        description: "Maximum training epochs (recommended initial run: 30)"
+        required: true
+        default: "30"
+        type: string
+      batch_size:
+        description: "Per-GPU batch size; start conservatively"
+        required: true
+        default: "1"
+        type: string
+      grad_accum_steps:
+        description: "Gradient accumulation steps"
+        required: true
+        default: "16"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: chartroo-rfdetr-gpu-training
+  cancel-in-progress: false
+
+jobs:
+  train-eye-2:
+    # Requires an owner-managed NVIDIA/CUDA self-hosted runner. Never fall back
+    # to GitHub's CPU-only hosted runner for this 2XLarge training job.
+    runs-on: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated vision branch
+        uses: actions/checkout@v5
+      - name: Verify NVIDIA driver and GPU visibility
+        run: |
+          nvidia-smi
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: vision-next/requirements-train.txt
+      - name: Install pinned RF-DETR training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r vision-next/requirements-train.txt
+      - name: Verify CUDA-enabled PyTorch and model package
+        run: |
+          python - <<'PY'
+          import torch, rfdetr
+          assert torch.cuda.is_available(), "CUDA is not available to PyTorch"
+          print("PyTorch:", torch.__version__)
+          print("CUDA runtime:", torch.version.cuda)
+          print("RF-DETR:", getattr(rfdetr, "__version__", "unknown"))
+          for i in range(torch.cuda.device_count()):
+              p = torch.cuda.get_device_properties(i)
+              print(f"GPU {i}: {p.name}; VRAM={p.total_memory / 1024**3:.2f} GiB")
+          PY
+      - name: Download audited dataset artifact from validation run
+        uses: actions/download-artifact@v4
+        with:
+          name: rfdetr-2xlarge-real-chart-smoke
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: artifacts/source-run
+      - name: Verify merged dataset and provenance
+        run: |
+          test -f artifacts/source-run/combined-candle-dataset/dataset-manifest.json
+          python vision-next/validate_dataset.py \
+            --dataset-dir artifacts/source-run/combined-candle-dataset
+          python vision-next/audit_dataset_balance.py \
+            --dataset-dir artifacts/source-run/combined-candle-dataset \
+            --minimum-negative-fraction 0.14 \
+            --maximum-negative-fraction 0.16
+      - name: Fine-tune RF-DETR-Seg-2XLarge
+        env:
+          CHARTROO_DATASET_DIR: artifacts/source-run/combined-candle-dataset
+          CHARTROO_OUTPUT_DIR: artifacts/rfdetr-seg-2xlarge
+          CHARTROO_EPOCHS: ${{ inputs.epochs }}
+          CHARTROO_BATCH_SIZE: ${{ inputs.batch_size }}
+          CHARTROO_GRAD_ACCUM_STEPS: ${{ inputs.grad_accum_steps }}
+          CHARTROO_NUM_WORKERS: "4"
+          CHARTROO_EVAL_BATCH_SIZE: "1"
+          CHARTROO_RESOLUTION: "768"
+          CHARTROO_LR: "0.0001"
+        run: python vision-next/train.py
+      - name: Upload fine-tuning checkpoints and metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chartroo-rfdetr-seg-2xlarge-training
+          path: artifacts/rfdetr-seg-2xlarge/
+          if-no-files-found: warn
+          compression-level: 1
