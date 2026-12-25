@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: vision-next-rfdetr-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   python-validation:
