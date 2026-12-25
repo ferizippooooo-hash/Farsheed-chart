@@ -75,18 +75,22 @@ jobs:
             --window 40
           python vision-next/validate_dataset.py \
             --dataset-dir artifacts/ohlc-pilot/dataset
-      - name: Build a real-market OHLC rendered pilot from Binance public data
+      - name: Build diversified real-market OHLC rendered datasets
         run: |
-          mkdir -p artifacts/binance-pilot
-          python vision-next/download_binance_ohlc.py \
-            --symbol BTCUSDT --interval 1m --year 2026 --month 11 \
-            --output artifacts/binance-pilot/BTCUSDT-1m-2026-11.csv
-          python vision-next/render_ohlc_dataset.py \
-            --csv artifacts/binance-pilot/BTCUSDT-1m-2026-11.csv \
-            --output artifacts/binance-pilot/rendered-dataset \
-            --window 80
-          python vision-next/validate_dataset.py \
-            --dataset-dir artifacts/binance-pilot/rendered-dataset
+          mkdir -p artifacts/market-datasets
+          for symbol in BTCUSDT ETHUSDT BNBUSDT SOLUSDT; do
+            for interval in 1m 15m; do
+              stem="${symbol}-${interval}-2026-11"
+              folder="artifacts/market-datasets/${stem}"
+              mkdir -p "$folder"
+              python vision-next/download_binance_ohlc.py \
+                --symbol "$symbol" --interval "$interval" --year 2026 --month 11 \
+                --output "$folder/source.csv"
+              python vision-next/render_ohlc_dataset.py \
+                --csv "$folder/source.csv" --output "$folder/dataset" --window 80
+              python vision-next/validate_dataset.py --dataset-dir "$folder/dataset"
+            done
+          done
       - name: Verify Roboflow downloader import
         run: python -c "from roboflow import Roboflow; assert Roboflow is not None"
       - name: Run 2XLarge pretrained inference on four real screenshots
@@ -102,5 +106,5 @@ jobs:
           path: |
             artifacts/zero-shot-smoke/
             artifacts/ohlc-pilot/
-            artifacts/binance-pilot/
+            artifacts/market-datasets/
           if-no-files-found: warn
