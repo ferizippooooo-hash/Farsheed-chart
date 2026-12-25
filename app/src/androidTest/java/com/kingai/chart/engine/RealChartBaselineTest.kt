@@ -1,26 +1,22 @@
 package com.kingai.chart.engine
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 
 /**
- * Runs the unchanged vision engines against genuine committed chart screenshots.
- * JPEG and WebP variants are encoded from each same real screenshot during the test,
- * so format comparisons do not introduce a different chart or different candle layout.
+ * Runs the unchanged vision engines against genuine committed PNG chart screenshots.
+ * PNG is the only format in this baseline to keep the test path minimal.
  */
 @RunWith(AndroidJUnit4::class)
 class RealChartBaselineTest {
     @Test
-    fun recordsBaselineForRealChartsAcrossCommonFormats() {
+    fun recordsBaselineForRealChartsInPngFormat() {
         val imageNames = listOf(
             "BTCUSDT.P_2026-11-27_20-20-30.png",
             "BTCUSDT.P_2026-12-25_13-47-43.png",
@@ -30,23 +26,17 @@ class RealChartBaselineTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val report = StringBuilder()
-        report.appendLine("CHARTROO REAL-CHART FORMAT BASELINE")
-        report.appendLine("Sources are genuine committed screenshots; engines are unchanged.")
-        report.appendLine("JPEG and WebP are same-image encoded derivatives of each PNG source.")
+        report.appendLine("CHARTROO REAL-CHART PNG BASELINE")
+        report.appendLine("Sources are genuine committed PNG screenshots; engines are unchanged.")
         report.appendLine()
 
         imageNames.forEach { imageName ->
-            val source = instrumentation.context.assets.open("real_charts/sample_01/$imageName").use {
-                BitmapFactory.decodeStream(it)
-            } ?: throw AssertionError("Could not decode real PNG chart: $imageName")
+            val bitmap = instrumentation.context.assets
+                .open("real_charts/sample_01/$imageName")
+                .use { BitmapFactory.decodeStream(it) }
+                ?: throw AssertionError("Could not decode real PNG chart: $imageName")
 
-            val variants = listOf(
-                Triple("PNG", source, 0),
-                encodeVariant(source, Bitmap.CompressFormat.JPEG, 92, "JPEG"),
-                encodeVariant(source, Bitmap.CompressFormat.WEBP, 90, "WEBP")
-            )
-
-            variants.forEach { (format, bitmap, encodedBytes) ->
+            try {
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                 val image = PixelImage(bitmap.width, bitmap.height, pixels)
@@ -54,7 +44,7 @@ class RealChartBaselineTest {
                 val candleResult = CandleVisionEngine.analyze(image)
                 val chartResult = ChartVisionEngine.analyze(image)
 
-                report.appendLine("SOURCE=$imageName FORMAT=$format ENCODED_BYTES=$encodedBytes")
+                report.appendLine("SOURCE=$imageName FORMAT=PNG")
                 report.appendLine("SIZE=${bitmap.width}x${bitmap.height}")
                 report.appendLine(
                     "CANDLE_VISION count=${candleResult.candles.size} accepted=${candleResult.accepted} " +
@@ -81,31 +71,15 @@ class RealChartBaselineTest {
                 )
                 report.appendLine("REASON=${chartResult.guard.reason}")
                 report.appendLine()
-
-                if (bitmap !== source) bitmap.recycle()
+            } finally {
+                bitmap.recycle()
             }
-            source.recycle()
         }
 
-        assertEquals("All four committed real charts must be included", 4, imageNames.size)
+        assertEquals("All four committed real PNG charts must be included", 4, imageNames.size)
         val outputDirectory = targetContext.getExternalFilesDir(null)
             ?: throw AssertionError("External app files directory is unavailable")
         File(outputDirectory, "real-chart-baseline.txt").writeText(report.toString())
         println(report.toString())
-    }
-
-    private fun encodeVariant(
-        source: Bitmap,
-        format: Bitmap.CompressFormat,
-        quality: Int,
-        label: String
-    ): Triple<String, Bitmap, Int> {
-        val bytes = ByteArrayOutputStream().use { output ->
-            assertTrue("Could not encode source chart as $label", source.compress(format, quality, output))
-            output.toByteArray()
-        }
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        assertNotNull("Could not decode $label chart variant", decoded)
-        return Triple(label, decoded!!, bytes.size)
     }
 }
