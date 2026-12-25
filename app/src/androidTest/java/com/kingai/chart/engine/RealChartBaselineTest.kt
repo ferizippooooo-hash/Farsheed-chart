@@ -77,9 +77,13 @@ class RealChartBaselineTest {
         }
 
         assertEquals("All four committed real PNG charts must be included", 4, imageNames.size)
-        val outputDirectory = targetContext.getExternalFilesDir(null)
-            ?: throw AssertionError("External app files directory is unavailable")
-        File(outputDirectory, "real-chart-baseline.txt").writeText(report.toString())
+        check(report.isNotEmpty()) { "Baseline report is empty" }
+        val reportFile = File(targetContext.filesDir, "real-chart-baseline.txt")
+        reportFile.writeText(report.toString())
+        check(reportFile.isFile && reportFile.length() > 0L) {
+            "Baseline report was not written: ${reportFile.absolutePath}"
+        }
+        println("BASELINE_REPORT_WRITTEN=${reportFile.absolutePath}")
         println(report.toString())
     }
 }
