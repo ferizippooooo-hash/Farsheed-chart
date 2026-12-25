@@ -1,11 +1,6 @@
 name: CHARTROO Vision Next - GPU Fine-tuning
 
 on:
-  push:
-    branches:
-      - "vision-next/rf-detr-candle-proof"
-    paths:
-      - "vision-next/TRAINING_REQUEST.md"
   workflow_dispatch:
     inputs:
       source_run_id:
