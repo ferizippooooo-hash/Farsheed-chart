@@ -122,8 +122,8 @@ def build_dataset(csv_path: Path, output: Path, window: int = 80, width: int = 7
                   height: int = 512, stride: int | None = None) -> dict:
     rows = load_ohlc(csv_path)
     stride = stride or window
-    if window < 12 or stride < 1:
-        raise ValueError("window must be >=12 and stride must be >=1")
+    if window < 12 or stride < window:
+        raise ValueError("window must be >=12 and stride must be >= window to prevent overlap across splits")
     starts = list(range(0, len(rows) - window + 1, stride))
     if len(starts) < 3:
         raise ValueError("need at least three non-overlapping windows to populate train/valid/test")
