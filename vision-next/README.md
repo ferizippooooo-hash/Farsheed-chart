@@ -290,6 +290,35 @@ they do not replace real photographs, real platform screenshots, or manually
 annotated real-chart negatives.
 
 
+## Free GPU pilot (Kaggle first, Colab fallback)
+
+A ready-to-upload Kaggle notebook is available at
+[`vision-next/kaggle_free_gpu_pilot.ipynb`](kaggle_free_gpu_pilot.ipynb).
+It builds a smaller chronological pilot from public Binance OHLC archives
+(BTCUSDT and ETHUSDT, 1m and 15m, June-November 2026), generates the same
+segmentation-safe synthetic negatives, validates the merged COCO dataset and
+attempts a one-epoch RF-DETR-Seg-2XLarge pilot on a free Kaggle GPU.
+
+Kaggle's free accelerator is quota-limited and may be queued or unavailable.
+The notebook does not pay for compute, does not request billing credentials,
+and does not silently fall back to CPU or a different model. If the selected
+GPU cannot fit the 2XLarge model, the run should stop with an explicit error;
+record that result before deciding whether a smaller segmentation model needs
+a separate, evidence-based evaluation. The output checkpoint and
+`training-metadata.json` must be downloaded from the Kaggle notebook output
+and reviewed before any further training.
+
+To use it: create a Kaggle Notebook, upload this .ipynb, enable Internet and
+Settings > Accelerator > GPU, then run cells in order. The notebook requires
+no Roboflow API key because it uses the public Binance archives and the
+repository's existing renderers. Colab is a fallback only; its free GPU
+availability and usage limits are dynamic and not guaranteed.
+
+The self-hosted GitHub GPU workflow is now manual-only and is not triggered by
+ordinary pushes. It remains available for a future owner-managed GPU runner;
+no paid cloud runner is provisioned. The previously queued run may remain
+queued until GitHub cancels it or a matching self-hosted runner appears.
+
 ## GPU fine-tuning workflow
 
 A separate manual workflow, `.github/workflows/vision-next-train.yml`, downloads
